@@ -31,7 +31,7 @@ def cola(request):
         .filter(estado=Anuncio.Estado.EN_REVISION)
         .select_related("categoria", "vendedor")
         .prefetch_related("fotos")
-        .order_by("creado_en")
+        .order_by("creado_en", "pk")
     )
     return render(request, "moderacion/cola.html", {"anuncios": anuncios})
 

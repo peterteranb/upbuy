@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from anuncios.models import Anuncio, Categoria
 
@@ -60,6 +61,20 @@ class ModeracionTests(TestCase):
         self.assertEqual(list(respuesta.context["anuncios"]), [primero, segundo])
         self.assertNotContains(respuesta, "Ya activo")
 
+    def test_cola_muestra_precio_vendedor_y_fecha(self):
+        self.vendedor.first_name = "Ana"
+        self.vendedor.last_name = "Quiroga"
+        self.vendedor.save()
+        anuncio = self.crear_anuncio()
+        fecha = timezone.localtime(anuncio.creado_en).strftime("%d/%m/%Y %H:%M")
+
+        respuesta = self.client.get(reverse("moderacion:cola"))
+
+        self.assertContains(respuesta, "Libro de cálculo")
+        self.assertContains(respuesta, "Bs 150,00")
+        self.assertContains(respuesta, "Ana Quiroga")
+        self.assertContains(respuesta, fecha)
+
     def test_cola_vacia_muestra_mensaje(self):
         respuesta = self.client.get(reverse("moderacion:cola"))
         self.assertContains(respuesta, "No hay anuncios pendientes")
@@ -96,6 +111,18 @@ class ModeracionTests(TestCase):
         self.assertEqual(anuncio.revisado_por, self.moderador)
         catalogo = self.client.get(reverse("catalogo:lista"))
         self.assertNotIn(anuncio, catalogo.context["page_obj"])
+
+    def test_rechazar_vuelve_a_la_cola_con_mensaje(self):
+        anuncio = self.crear_anuncio()
+
+        respuesta = self.client.post(
+            reverse("moderacion:revisar", args=[anuncio.pk]),
+            {"accion": "rechazar", "motivo": "Foto borrosa."},
+            follow=True,
+        )
+
+        self.assertRedirects(respuesta, reverse("moderacion:cola"))
+        self.assertContains(respuesta, "Rechazaste «Libro de cálculo»")
 
     def test_rechazar_sin_motivo_muestra_error_y_no_cambia_nada(self):
         anuncio = self.crear_anuncio()
