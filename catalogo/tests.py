@@ -113,7 +113,8 @@ class CatalogoListaTests(TestCase):
         anuncio = self.crear_anuncio("Calculadora")
         respuesta = self.client.get(reverse("catalogo:lista"))
         self.assertContains(respuesta, "Bs 50,00")  # LANGUAGE_CODE es: coma decimal
-        self.assertContains(respuesta, "Biblioteca")
+        # En la tarjeta; «Biblioteca» suelto también es una opción del filtro (UP-27).
+        self.assertContains(respuesta, "<span>Biblioteca</span>")
         self.assertContains(respuesta, "Sin foto")
         self.assertContains(respuesta, reverse("catalogo:detalle", args=[anuncio.pk]))
 

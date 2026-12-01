@@ -1,10 +1,10 @@
 from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, render
-from django.utils.http import urlencode
 
 from anuncios.models import Anuncio, Categoria
 
 from .busqueda import buscar, limpiar_consulta
+from .filtros import FiltrosForm, aplicar, estado_de_filtros
 
 
 # ---- lista: Raúl (UP-24) ----
@@ -27,21 +27,21 @@ def lista(request):
     if q:
         anuncios = buscar(anuncios, q)
 
-    page_obj = Paginator(anuncios, 12).get_page(request.GET.get("page"))
+    # UP-27: filtros de precio, estado del producto y punto de entrega.
+    filtros_form = FiltrosForm(request.GET)
+    aplicados = filtros_form.aplicados()
+    anuncios = aplicar(anuncios, aplicados)
 
-    # Parámetros que la paginación debe conservar.
-    parametros = {}
-    if categoria_actual:
-        parametros["categoria"] = categoria_actual.slug
-    if q:
-        parametros["q"] = q
+    page_obj = Paginator(anuncios, 12).get_page(request.GET.get("page"))
 
     return render(request, "catalogo/lista.html", {
         "page_obj": page_obj,
         "categorias": Categoria.objects.all(),
         "categoria_actual": categoria_actual,
         "q": q,
-        "parametros": urlencode(parametros),
+        "filtros_form": filtros_form,
+        # parametros, etiquetas, filtros_panel, parametros_sin_categoria, ocultos_busqueda, url_sin_busqueda
+        **estado_de_filtros(categoria_actual, q, aplicados),
     })
 
 
