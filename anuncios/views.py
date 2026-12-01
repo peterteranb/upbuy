@@ -1,8 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.shortcuts import redirect, render
-from django.views.decorators.http import require_POST
+from django.shortcuts import get_object_or_404, redirect, render
 
 from .forms import AnuncioForm
 from .models import Anuncio, FotoAnuncio
@@ -53,15 +52,68 @@ def mis_anuncios(request):
 
 
 
+def _archivos_de(fotos):
+    """Guarda dónde están los archivos para borrarlos después de borrar las filas."""
+    return [(foto.imagen.storage, foto.imagen.name) for foto in fotos]
+
+
+def _borrar_archivos(archivos):
+    for storage, nombre in archivos:
+        storage.delete(nombre)
+
+
+# ---- UP-20 · Editar o eliminar mis anuncios ----
 @login_required
 def editar(request, pk):
-    return render(request, "pendiente.html", {
-        "titulo": f"Editar el anuncio #{pk}", "responsable": "Gonzalo", "jira": "UP-20",
+    # Solo el dueño: para cualquier otro usuario, 404.
+    anuncio = get_object_or_404(Anuncio, pk=pk, vendedor=request.user)
+    if anuncio.estado == Anuncio.Estado.VENDIDO:
+        messages.warning(request, "Un anuncio vendido no se puede editar.")
+        return redirect("anuncios:mis_anuncios")
+
+    if request.method == "POST":
+        form = AnuncioForm(request.POST, request.FILES, instance=anuncio, fotos_obligatorias=False)
+        if form.is_valid():
+            fotos_nuevas = form.cleaned_data["fotos"]
+            with transaction.atomic():
+                anuncio = form.save(commit=False)
+                # Vuelve a revisión como si nadie lo hubiera revisado.
+                anuncio.estado = Anuncio.Estado.EN_REVISION
+                anuncio.motivo_rechazo = ""
+                anuncio.revisado_por = None
+                anuncio.revisado_en = None
+                anuncio.save()
+                if fotos_nuevas:
+                    # Las fotos nuevas reemplazan a las anteriores.
+                    archivos_viejos = _archivos_de(anuncio.fotos.all())
+                    anuncio.fotos.all().delete()
+                    for orden, foto in enumerate(fotos_nuevas):
+                        FotoAnuncio.objects.create(anuncio=anuncio, imagen=foto, orden=orden)
+                    # Los archivos se borran solo si la base de datos confirmó los cambios.
+                    transaction.on_commit(lambda: _borrar_archivos(archivos_viejos))
+            messages.success(request, "Cambios guardados. Tu anuncio volvió a revisión.")
+            return redirect("anuncios:mis_anuncios")
+    else:
+        form = AnuncioForm(instance=anuncio, fotos_obligatorias=False)
+
+    return render(request, "anuncios/publicar.html", {
+        "form": form,
+        "editando": True,
+        "fotos_actuales": anuncio.fotos.all(),
     })
 
 
 @login_required
-@require_POST
 def eliminar(request, pk):
-    messages.info(request, "Eliminar anuncios todavía está en construcción (UP-20).")
-    return redirect("anuncios:mis_anuncios")
+    anuncio = get_object_or_404(Anuncio, pk=pk, vendedor=request.user)
+
+    # Abrir el enlace (GET) solo muestra la confirmación; borra únicamente el POST.
+    if request.method == "POST":
+        archivos = _archivos_de(anuncio.fotos.all())
+        with transaction.atomic():
+            anuncio.delete()
+            transaction.on_commit(lambda: _borrar_archivos(archivos))
+        messages.success(request, "Anuncio eliminado.")
+        return redirect("anuncios:mis_anuncios")
+
+    return render(request, "anuncios/eliminar.html", {"anuncio": anuncio})

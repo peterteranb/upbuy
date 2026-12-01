@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 
-{% block title %}Publicar anuncio · UPBuy{% endblock %}
+{# Sirve para publicar y para editar (UP-20): la vista de editar envía `editando`. #}
+{% block title %}{% if editando %}Editar anuncio{% else %}Publicar anuncio{% endif %} · UPBuy{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
   <div class="col-12 col-md-10 col-lg-8 col-xl-7">
-    <h1 class="h3 mb-3">Publicar anuncio</h1>
+    <h1 class="h3 mb-3">{% if editando %}Editar anuncio{% else %}Publicar anuncio{% endif %}</h1>
 
     {% if form.non_field_errors %}
       <div class="alert alert-danger" role="alert">
@@ -68,17 +69,27 @@
       </div>
 
       <div class="mb-4">
+        {% if editando and fotos_actuales %}
+          <p class="form-label mb-2">Fotos actuales</p>
+          <div class="d-flex flex-wrap gap-2 mb-3">
+            {% for foto in fotos_actuales %}
+              <img src="{{ foto.imagen.url }}" alt="Foto actual {{ forloop.counter }}" class="rounded"
+                   style="width: 72px; height: 72px; object-fit: cover;">
+            {% endfor %}
+          </div>
+        {% endif %}
         <label for="{{ form.fotos.id_for_label }}" class="form-label">{{ form.fotos.label }}</label>
         {{ form.fotos }}
         {% for error in form.fotos.errors %}<div class="invalid-feedback">{{ error }}</div>{% endfor %}
         <div class="form-text">
+          {% if editando %}Si subes fotos nuevas, reemplazan a las actuales. Si no subes ninguna, se conservan.<br>{% endif %}
           La primera foto será la portada. Máximo 5 MB por foto.
-          {% if form.is_bound %}<br>Vuelve a elegir las fotos antes de enviar.{% endif %}
+          {% if form.is_bound %}<br>{% if editando %}Si elegiste fotos nuevas, vuelve a elegirlas antes de enviar.{% else %}Vuelve a elegir las fotos antes de enviar.{% endif %}{% endif %}
         </div>
       </div>
 
       <div class="d-grid d-sm-flex justify-content-sm-end">
-        <button type="submit" class="btn btn-primary btn-lg px-sm-5">Publicar</button>
+        <button type="submit" class="btn btn-primary btn-lg px-sm-5">{% if editando %}Guardar cambios{% else %}Publicar{% endif %}</button>
       </div>
     </form>
   </div>

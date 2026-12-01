@@ -51,8 +51,10 @@ class AnuncioForm(forms.ModelForm):
             "descripcion": forms.Textarea(attrs={"rows": 4}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, fotos_obligatorias=True, **kwargs):
         super().__init__(*args, **kwargs)
+        # Al publicar se exigen de 1 a 5 fotos; al editar (UP-20) son opcionales.
+        self.fotos_obligatorias = fotos_obligatorias
         self.fields["categoria"].empty_label = "Elige una categoría"
         self.fields["precio"].widget.attrs.update(
             {"min": "0.01", "step": "0.01", "inputmode": "decimal"}
@@ -72,6 +74,8 @@ class AnuncioForm(forms.ModelForm):
 
     def clean_fotos(self):
         fotos = self.cleaned_data.get("fotos") or []
+        if not fotos and not self.fotos_obligatorias:
+            return fotos
         if not 1 <= len(fotos) <= MAX_FOTOS:
             raise forms.ValidationError("Sube entre 1 y 5 fotos.")
         if any(foto.size > MAX_TAMANO_FOTO for foto in fotos):
