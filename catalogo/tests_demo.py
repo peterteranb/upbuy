@@ -36,6 +36,16 @@ class CargarDemoTests(TestCase):
         self.assertTrue(Usuario.objects.get(email="demo1@upb.edu").check_password("Demo12345"))
         self.assertTrue(Usuario.objects.get(email="demo2@upb.edu").email_verificado)
 
+    def test_moderador_solo_puede_ver_y_atender_denuncias(self):
+        """UP-33 · En el admin, el moderador demo solo ve y atiende denuncias."""
+        self.cargar()
+        moderador = Usuario.objects.get(email="moderador@upb.edu")
+        self.assertTrue(moderador.has_perm("denuncias.view_denuncia"))
+        self.assertTrue(moderador.has_perm("denuncias.change_denuncia"))
+        self.assertFalse(moderador.has_perm("denuncias.delete_denuncia"))
+        self.assertFalse(moderador.has_perm("anuncios.change_anuncio"))
+        self.assertFalse(moderador.is_superuser)
+
     def test_borrar_elimina_solo_datos_de_demo(self):
         otro = Usuario.objects.create_user(email="real@upb.edu", password="x")
         self.cargar()

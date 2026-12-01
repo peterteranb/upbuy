@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block title %}Denunciar anuncio · UPBuy{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-md-8 col-lg-6">
+    <h1 class="h3 mb-1">Denunciar anuncio</h1>
+    <p class="text-body-secondary mb-4 text-break">«{{ anuncio.titulo }}»</p>
+
+    <form method="post" novalidate>
+      {% csrf_token %}
+
+      <fieldset class="mb-3">
+        <legend class="form-label fs-6 fw-semibold">{{ form.tipo.label }}</legend>
+        {% for opcion in form.tipo %}
+          <div class="form-check">
+            {{ opcion.tag }}
+            <label class="form-check-label" for="{{ opcion.id_for_label }}">{{ opcion.choice_label }}</label>
+          </div>
+        {% endfor %}
+        {% for error in form.tipo.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+      </fieldset>
+
+      <fieldset class="mb-3">
+        <legend class="form-label fs-6 fw-semibold">{{ form.motivo.label }}</legend>
+        {% for opcion in form.motivo %}
+          <div class="form-check">
+            {{ opcion.tag }}
+            <label class="form-check-label" for="{{ opcion.id_for_label }}">{{ opcion.choice_label }}</label>
+          </div>
+        {% endfor %}
+        {% for error in form.motivo.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+      </fieldset>
+
+      <div class="mb-4">
+        <label for="{{ form.detalle.id_for_label }}" class="form-label fw-semibold">
+          {{ form.detalle.label }} <span class="text-body-secondary small fw-normal">(opcional)</span>
+        </label>
+        {{ form.detalle }}
+        {% for error in form.detalle.errors %}<div class="invalid-feedback">{{ error }}</div>{% endfor %}
+      </div>
+
+      <div class="d-grid d-sm-flex gap-2">
+        <button type="submit" class="btn btn-danger">Enviar denuncia</button>
+        <a href="{% url 'catalogo:detalle' anuncio.pk %}" class="btn btn-outline-secondary">Cancelar</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,1 +1,4 @@
-{# Botón "Denunciar". Recibe `anuncio`. Vacío hasta UP-33. Dueño: Santiago. #}
+{# UP-33 · Botón «Denunciar». Recibe `anuncio`. Solo aparece con sesión y si no soy el vendedor. #}
+{% if user.is_authenticated and user.pk != anuncio.vendedor_id %}
+  <a href="{% url 'denuncias:crear' anuncio.pk %}" class="btn btn-outline-danger btn-sm mt-3">Denunciar</a>
+{% endif %}

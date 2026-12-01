@@ -1,5 +1,5 @@
 """Carga datos de demostración: 3 usuarios verificados, 12 anuncios activos y 3 en revisión, con fotos,
-más un moderador (moderador@upb.edu, is_staff).
+más un moderador (moderador@upb.edu, is_staff, que en el admin solo puede ver y atender denuncias).
 
 Uso:
     python manage.py cargar_demo           # crea lo que falte (se puede correr varias veces)
@@ -11,6 +11,7 @@ from decimal import Decimal
 from io import BytesIO
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
@@ -162,6 +163,10 @@ class Command(BaseCommand):
         if not moderador.check_password(CLAVE_DEMO):
             moderador.set_password(CLAVE_DEMO)
             moderador.save(update_fields=["password"])
+        # UP-33: en el admin solo puede ver y atender denuncias.
+        moderador.user_permissions.add(*Permission.objects.filter(
+            content_type__app_label="denuncias", codename__in=["view_denuncia", "change_denuncia"],
+        ))
 
         lista = [(a, Anuncio.Estado.ACTIVO) for a in ANUNCIOS]
         lista += [(a, Anuncio.Estado.EN_REVISION) for a in ANUNCIOS_EN_REVISION]
