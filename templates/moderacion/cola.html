@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+
+{% block title %}Moderación · UPBuy{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-1">Moderación</h1>
+<p class="text-body-secondary mb-3">
+  Anuncios en revisión, del más antiguo al más nuevo
+  {% if anuncios %}· {{ anuncios|length }} pendiente{{ anuncios|length|pluralize }}{% endif %}.
+</p>
+
+{% if anuncios %}
+  <div class="list-group">
+    {% for anuncio in anuncios %}
+      <a href="{% url 'moderacion:revisar' anuncio.pk %}"
+         class="list-group-item list-group-item-action d-flex gap-3 align-items-center py-3">
+        {% with foto=anuncio.fotos.all|first %}
+          {% if foto %}
+            <img src="{{ foto.imagen.url }}" alt="" class="rounded flex-shrink-0"
+                 style="width: 72px; height: 72px; object-fit: cover;">
+          {% else %}
+            <div class="rounded bg-secondary-subtle flex-shrink-0" style="width: 72px; height: 72px;"></div>
+          {% endif %}
+        {% endwith %}
+        <div class="flex-grow-1 text-truncate">
+          <p class="fw-semibold mb-0 text-truncate">{{ anuncio.titulo }}</p>
+          <p class="mb-0">Bs {{ anuncio.precio|floatformat:2 }} · {{ anuncio.categoria.nombre }}</p>
+          <p class="small text-body-secondary mb-0 text-truncate">
+            {{ anuncio.vendedor.get_full_name|default:anuncio.vendedor.email }} · {{ anuncio.creado_en|date:"d/m/Y H:i" }}
+          </p>
+        </div>
+        <span class="btn btn-outline-primary btn-sm flex-shrink-0">Revisar</span>
+      </a>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="text-center py-5">
+    <h2 class="h5">No hay anuncios pendientes</h2>
+    <p class="text-body-secondary mb-0">Cuando alguien publique, su anuncio aparecerá aquí.</p>
+  </div>
+{% endif %}
+{% endblock %}
