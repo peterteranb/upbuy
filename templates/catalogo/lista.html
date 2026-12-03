@@ -5,14 +5,24 @@
 {% block content %}
 <h1 class="h3 mb-3">Anuncios recientes</h1>
 
-{# Categorías: en el celular se desplazan horizontalmente en vez de saltar de línea. #}
+{# UP-26 · Búsqueda: conserva la categoría elegida. #}
+<form method="get" action="{% url 'catalogo:lista' %}" role="search" class="mb-3">
+  {% if categoria_actual %}<input type="hidden" name="categoria" value="{{ categoria_actual.slug }}">{% endif %}
+  <div class="input-group">
+    <input type="search" name="q" value="{{ q }}" maxlength="100" class="form-control"
+           placeholder="Buscar anuncios…" aria-label="Buscar anuncios">
+    <button type="submit" class="btn btn-primary">Buscar</button>
+  </div>
+</form>
+
+{# Categorías: en el celular se desplazan horizontalmente en vez de saltar de línea. Conservan la búsqueda. #}
 <nav aria-label="Categorías" class="mb-3">
   <div class="d-flex flex-nowrap gap-2 overflow-x-auto pb-2">
-    <a href="{% url 'catalogo:lista' %}"
+    <a href="{% url 'catalogo:lista' %}{% if q %}?q={{ q|urlencode }}{% endif %}"
        class="btn btn-sm text-nowrap {% if not categoria_actual %}btn-primary{% else %}btn-outline-primary{% endif %}"
        {% if not categoria_actual %}aria-current="page"{% endif %}>Todas</a>
     {% for categoria in categorias %}
-      <a href="{% url 'catalogo:lista' %}?categoria={{ categoria.slug }}"
+      <a href="{% url 'catalogo:lista' %}?categoria={{ categoria.slug }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}"
          class="btn btn-sm text-nowrap {% if categoria == categoria_actual %}btn-primary{% else %}btn-outline-primary{% endif %}"
          {% if categoria == categoria_actual %}aria-current="page"{% endif %}>{{ categoria.nombre }}</a>
     {% endfor %}
@@ -33,7 +43,7 @@
       <ul class="pagination justify-content-center flex-wrap">
         {% if page_obj.has_previous %}
           <li class="page-item">
-            <a class="page-link" href="?{% if categoria_actual %}categoria={{ categoria_actual.slug }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Anterior</a>
+            <a class="page-link" href="?{% if parametros %}{{ parametros }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Anterior</a>
           </li>
         {% else %}
           <li class="page-item disabled"><span class="page-link">Anterior</span></li>
@@ -44,14 +54,14 @@
             <li class="page-item active" aria-current="page"><span class="page-link">{{ numero }}</span></li>
           {% else %}
             <li class="page-item">
-              <a class="page-link" href="?{% if categoria_actual %}categoria={{ categoria_actual.slug }}&amp;{% endif %}page={{ numero }}">{{ numero }}</a>
+              <a class="page-link" href="?{% if parametros %}{{ parametros }}&amp;{% endif %}page={{ numero }}">{{ numero }}</a>
             </li>
           {% endif %}
         {% endfor %}
 
         {% if page_obj.has_next %}
           <li class="page-item">
-            <a class="page-link" href="?{% if categoria_actual %}categoria={{ categoria_actual.slug }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Siguiente</a>
+            <a class="page-link" href="?{% if parametros %}{{ parametros }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Siguiente</a>
           </li>
         {% else %}
           <li class="page-item disabled"><span class="page-link">Siguiente</span></li>
@@ -59,6 +69,12 @@
       </ul>
     </nav>
   {% endif %}
+{% elif q %}
+  <div class="text-center py-5">
+    <p class="text-body-secondary mb-3">No encontramos anuncios para «{{ q }}»</p>
+    <a href="{% url 'catalogo:lista' %}{% if categoria_actual %}?categoria={{ categoria_actual.slug }}{% endif %}"
+       class="btn btn-outline-primary">Limpiar búsqueda</a>
+  </div>
 {% else %}
   <div class="text-center py-5">
     <p class="text-body-secondary mb-3">Todavía no hay anuncios{% if categoria_actual %} en {{ categoria_actual.nombre }}{% endif %}.</p>
