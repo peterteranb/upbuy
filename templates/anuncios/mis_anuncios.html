@@ -145,18 +145,11 @@
 
             {% endif %}
 
-            <form method="post"
-                  action="{% url 'anuncios:eliminar' anuncio.pk %}"
-                  onsubmit="return confirm('¿Seguro que deseas eliminar este anuncio?');">
-
-                {% csrf_token %}
-
-                <button type="submit"
-                        class="btn btn-outline-danger btn-sm">
-                    Eliminar
-                </button>
-
-            </form>
+            {# UP-20: lleva a la página de confirmación; solo su POST borra. #}
+            <a href="{% url 'anuncios:eliminar' anuncio.pk %}"
+               class="btn btn-outline-danger btn-sm">
+                Eliminar
+            </a>
 
         </div>
 
