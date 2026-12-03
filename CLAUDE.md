@@ -40,7 +40,8 @@ python manage.py runserver
 ```
 
 Cuentas demo (clave `Demo12345`): `demo1@upb.edu` (Ana Quiroga), `demo2@upb.edu`, `demo3@upb.edu`
-y `moderador@upb.edu` (staff, sin permisos de modelo en el admin).
+y `moderador@upb.edu` (staff). Con UP-33 (PR #28), `cargar_demo` le da en el admin solo los permisos
+para ver y atender denuncias; hasta que ese PR esté en `main`, no tiene permisos de modelo.
 
 ## Reglas de negocio que ya están en el código
 - Registro solo con `@upb.edu` («Usa tu correo institucional (@upb.edu).»); la contraseña tiene al menos 8 caracteres; hay que verificar el correo para publicar.
@@ -63,30 +64,37 @@ Flujo: una rama por historia, `UP-N-descripcion` → código y pruebas → `chec
 ## Estado del Sprint 2 (al 1/12/2026)
 Termina el **jueves 4/12 a las 12:00 (hora de La Paz)**. Objetivo: «Los anuncios pasan por moderación
 antes de publicarse, se encuentran con búsqueda y filtros, y el vendedor gestiona sus anuncios y su perfil.»
-Hay 5 de 24 puntos terminados. Estimación del equipo: 1 punto ≈ 1 hora.
+Hay 5 de 24 puntos terminados; los otros 19 tienen el código listo y su PR abierto, esperando revisión.
+Estimación del equipo: 1 punto ≈ 1 hora.
 
 | Jira | Historia | Pts | Estado |
 | --- | --- | --- | --- |
 | UP-48 | Fundación del Sprint 2 | — | Finalizada |
 | UP-30 | HU-17 Estado de mis anuncios | 2 | Finalizada (PR #23) |
 | UP-17 | HU-04 Completar mi perfil | 3 | Finalizada (PR #24) |
-| UP-29 | HU-16 Moderar anuncios | 5 | En curso: código escrito en la rama `UP-29-moderacion` (falta el PR) |
-| UP-26 | HU-13 Buscar por palabra clave | 3 | Por hacer |
-| UP-27 | HU-14 Filtros del catálogo | 5 | Por hacer (después de UP-26) |
-| UP-20 | HU-07 Editar o eliminar mis anuncios | 3 | Por hacer |
-| UP-33 | HU-20 Denunciar un anuncio o a un usuario | 3 | Por hacer |
+| UP-29 | HU-16 Moderar anuncios | 5 | En curso: PR #25 abierto (rama `UP-29-moderacion`), falta revisión |
+| UP-26 | HU-13 Buscar por palabra clave | 3 | En curso: PR #26 abierto (rama `UP-26-busqueda`), falta revisión |
+| UP-27 | HU-14 Filtros del catálogo | 5 | En curso: PR #29 abierto (rama `UP-27-filtros`, creada desde `UP-26-busqueda`); depende de #26 |
+| UP-20 | HU-07 Editar o eliminar mis anuncios | 3 | En curso: PR #27 abierto (rama `UP-20-editar-eliminar`), falta revisión |
+| UP-33 | HU-20 Denunciar un anuncio o a un usuario | 3 | En curso: PR #28 abierto (rama `UP-33-denuncias`); trae la migración `denuncias/0001` |
 
-Lo que sigue provisional en `main`, mostrando `pendiente.html` o «en construcción»:
-- `anuncios/views.py` → `editar` y `eliminar` (UP-20)
-- `denuncias/views.py` → `crear` (UP-33); `denuncias/models.py` está vacío; `templates/denuncias/_boton_denunciar.html` es solo un comentario
-- `moderacion/views.py` (UP-29), en `main`. En la rama `UP-29-moderacion` ya está resuelto.
+Lo que sigue provisional en `main`, mostrando `pendiente.html` o «en construcción», hasta que se fusione su PR:
+- `anuncios/views.py` → `editar` y `eliminar` (UP-20, PR #27)
+- `denuncias/views.py` → `crear`; `denuncias/models.py` vacío; `templates/denuncias/_boton_denunciar.html` es solo un comentario (UP-33, PR #28)
+- `moderacion/views.py` (UP-29, PR #25)
+
+Al fusionar los PR:
+1. Fusionar #26 antes que #29. Después, actualizar la rama `UP-27-filtros` contra `main`, para que #29 quede solo con el commit de UP-27.
+2. Cuando #28 esté en `main`, todo el equipo corre `python manage.py migrate` y `python manage.py cargar_demo`.
+3. Los PR #25, #26, #27 y #28 no comparten ningún archivo (comprobado con `git diff --name-only`), así que se pueden fusionar en cualquier orden.
+4. Cada historia pasa a «Finalizada» en Jira cuando su PR está en `main`.
 
 Los comentarios «Dueño: …» o «Raúl no edita debajo de esta línea» son del reparto anterior: ahora todo lo pendiente es de Raúl.
 
 ## Criterios de aceptación pendientes (copiados de Jira)
 
 ### UP-29 · HU-16 Moderar anuncios (Must)
-Si la rama `UP-29-moderacion` existe (local u `origin`), revísala, corre las pruebas y ayuda a Raúl a subirla y abrir el PR. Si no existe, **pregúntale antes de rehacerla**.
+Código en la rama `UP-29-moderacion`, PR #25 (abierto, falta revisión).
 1. La cola muestra los anuncios en revisión, del más antiguo al más nuevo, con foto, título, precio, vendedor y fecha.
 2. Al revisar veo el anuncio completo y puedo aprobarlo o rechazarlo; después vuelvo a la cola con un mensaje.
 3. Aprobar lo deja Activo y aparece en el catálogo; rechazar lo deja Rechazado y no aparece.

@@ -5,9 +5,9 @@
 {% block content %}
 <h1 class="h3 mb-3">Anuncios recientes</h1>
 
-{# UP-26 · Búsqueda: conserva la categoría elegida. #}
+{# UP-26 · Búsqueda: conserva la categoría y los filtros (UP-27). #}
 <form method="get" action="{% url 'catalogo:lista' %}" role="search" class="mb-3">
-  {% if categoria_actual %}<input type="hidden" name="categoria" value="{{ categoria_actual.slug }}">{% endif %}
+  {% for nombre, valor in ocultos_busqueda %}<input type="hidden" name="{{ nombre }}" value="{{ valor }}">{% endfor %}
   <div class="input-group">
     <input type="search" name="q" value="{{ q }}" maxlength="100" class="form-control"
            placeholder="Buscar anuncios…" aria-label="Buscar anuncios">
@@ -15,75 +15,140 @@
   </div>
 </form>
 
-{# Categorías: en el celular se desplazan horizontalmente en vez de saltar de línea. Conservan la búsqueda. #}
+{# Categorías: en el celular se desplazan horizontalmente en vez de saltar de línea. Conservan búsqueda y filtros. #}
 <nav aria-label="Categorías" class="mb-3">
   <div class="d-flex flex-nowrap gap-2 overflow-x-auto pb-2">
-    <a href="{% url 'catalogo:lista' %}{% if q %}?q={{ q|urlencode }}{% endif %}"
+    <a href="{% url 'catalogo:lista' %}{% if parametros_sin_categoria %}?{{ parametros_sin_categoria }}{% endif %}"
        class="btn btn-sm text-nowrap {% if not categoria_actual %}btn-primary{% else %}btn-outline-primary{% endif %}"
        {% if not categoria_actual %}aria-current="page"{% endif %}>Todas</a>
     {% for categoria in categorias %}
-      <a href="{% url 'catalogo:lista' %}?categoria={{ categoria.slug }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}"
+      <a href="{% url 'catalogo:lista' %}?categoria={{ categoria.slug }}{% if parametros_sin_categoria %}&amp;{{ parametros_sin_categoria }}{% endif %}"
          class="btn btn-sm text-nowrap {% if categoria == categoria_actual %}btn-primary{% else %}btn-outline-primary{% endif %}"
          {% if categoria == categoria_actual %}aria-current="page"{% endif %}>{{ categoria.nombre }}</a>
     {% endfor %}
   </div>
 </nav>
 
-{% if page_obj.object_list %}
-  <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3">
-    {% for anuncio in page_obj %}
-      <div class="col">
-        {% include "catalogo/_tarjeta_anuncio.html" %}
-      </div>
+{# UP-27 · Filtros activos: cada «×» quita solo ese filtro. #}
+{% if etiquetas %}
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3" role="group" aria-label="Filtros activos">
+    {% for etiqueta in etiquetas %}
+      <a href="{% url 'catalogo:lista' %}{{ etiqueta.quitar }}"
+         class="badge rounded-pill text-bg-light border fw-normal fs-6 text-decoration-none text-wrap text-break text-start"
+         aria-label="Quitar filtro {{ etiqueta.texto }}">{{ etiqueta.texto }} <span aria-hidden="true">×</span></a>
     {% endfor %}
-  </div>
-
-  {% if page_obj.has_other_pages %}
-    <nav aria-label="Paginación de anuncios" class="mt-4">
-      <ul class="pagination justify-content-center flex-wrap">
-        {% if page_obj.has_previous %}
-          <li class="page-item">
-            <a class="page-link" href="?{% if parametros %}{{ parametros }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Anterior</a>
-          </li>
-        {% else %}
-          <li class="page-item disabled"><span class="page-link">Anterior</span></li>
-        {% endif %}
-
-        {% for numero in page_obj.paginator.page_range %}
-          {% if numero == page_obj.number %}
-            <li class="page-item active" aria-current="page"><span class="page-link">{{ numero }}</span></li>
-          {% else %}
-            <li class="page-item">
-              <a class="page-link" href="?{% if parametros %}{{ parametros }}&amp;{% endif %}page={{ numero }}">{{ numero }}</a>
-            </li>
-          {% endif %}
-        {% endfor %}
-
-        {% if page_obj.has_next %}
-          <li class="page-item">
-            <a class="page-link" href="?{% if parametros %}{{ parametros }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Siguiente</a>
-          </li>
-        {% else %}
-          <li class="page-item disabled"><span class="page-link">Siguiente</span></li>
-        {% endif %}
-      </ul>
-    </nav>
-  {% endif %}
-{% elif q %}
-  <div class="text-center py-5">
-    <p class="text-body-secondary mb-3">No encontramos anuncios para «{{ q }}»</p>
-    <a href="{% url 'catalogo:lista' %}{% if categoria_actual %}?categoria={{ categoria_actual.slug }}{% endif %}"
-       class="btn btn-outline-primary">Limpiar búsqueda</a>
-  </div>
-{% else %}
-  <div class="text-center py-5">
-    <p class="text-body-secondary mb-3">Todavía no hay anuncios{% if categoria_actual %} en {{ categoria_actual.nombre }}{% endif %}.</p>
-    {% if user.is_authenticated %}
-      <a href="{% url 'anuncios:publicar' %}" class="btn btn-primary">Publicar</a>
-    {% else %}
-      {# Sin sesión no se puede publicar: se pide iniciar sesión primero. #}
-      <a href="{% url 'usuarios:login' %}" class="btn btn-primary">Inicia sesión para publicar</a>
-    {% endif %}
+    <a href="{% url 'catalogo:lista' %}" class="btn btn-link btn-sm">Limpiar todo</a>
   </div>
 {% endif %}
+
+<div class="row g-4">
+  {# UP-27 · En celular y tablet, panel desplegable; desde 992 px (lg), siempre a la vista a la izquierda. #}
+  <aside class="col-12 col-lg-3">
+    <button type="button" class="btn btn-outline-primary w-100 d-lg-none"
+            data-bs-toggle="collapse" data-bs-target="#panel-filtros" aria-controls="panel-filtros"
+            aria-expanded="{% if filtros_form.errors %}true{% else %}false{% endif %}">
+      Filtros{% if filtros_panel %} ({{ filtros_panel }}){% endif %}
+    </button>
+    <div class="collapse d-lg-block{% if filtros_form.errors %} show{% endif %}" id="panel-filtros">
+      <form method="get" action="{% url 'catalogo:lista' %}" class="card card-body mt-3 mt-lg-0" novalidate>
+        {% if categoria_actual %}<input type="hidden" name="categoria" value="{{ categoria_actual.slug }}">{% endif %}
+        {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+        <h2 class="h6 d-none d-lg-block">Filtros</h2>
+
+        <div class="row g-2">
+          {% for campo in filtros_form %}{% if campo.name == "precio_min" or campo.name == "precio_max" %}
+            <div class="col-6 col-lg-12">
+              <label for="{{ campo.id_for_label }}" class="form-label small mb-1">{{ campo.label }}</label>
+              <div class="input-group input-group-sm has-validation">
+                <span class="input-group-text">Bs</span>
+                {{ campo }}
+                {% for error in campo.errors %}<div class="invalid-feedback">{{ error }}</div>{% endfor %}
+              </div>
+            </div>
+          {% endif %}{% endfor %}
+        </div>
+        {% for error in filtros_form.non_field_errors %}
+          <div class="text-danger small mt-1">{{ error }}</div>
+        {% endfor %}
+
+        <div class="mt-3">
+          <label for="{{ filtros_form.estado.id_for_label }}" class="form-label small mb-1">{{ filtros_form.estado.label }}</label>
+          {{ filtros_form.estado }}
+        </div>
+        <div class="mt-3">
+          <label for="{{ filtros_form.punto.id_for_label }}" class="form-label small mb-1">{{ filtros_form.punto.label }}</label>
+          {{ filtros_form.punto }}
+        </div>
+
+        <button type="submit" class="btn btn-primary w-100 mt-3">Aplicar filtros</button>
+      </form>
+    </div>
+  </aside>
+
+  <div class="col-12 col-lg-9">
+    {% if page_obj.object_list %}
+      <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-3">
+        {% for anuncio in page_obj %}
+          <div class="col">
+            {% include "catalogo/_tarjeta_anuncio.html" %}
+          </div>
+        {% endfor %}
+      </div>
+
+      {% if page_obj.has_other_pages %}
+        <nav aria-label="Paginación de anuncios" class="mt-4">
+          <ul class="pagination justify-content-center flex-wrap">
+            {% if page_obj.has_previous %}
+              <li class="page-item">
+                <a class="page-link" href="?{% if parametros %}{{ parametros }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Anterior</a>
+              </li>
+            {% else %}
+              <li class="page-item disabled"><span class="page-link">Anterior</span></li>
+            {% endif %}
+
+            {% for numero in page_obj.paginator.page_range %}
+              {% if numero == page_obj.number %}
+                <li class="page-item active" aria-current="page"><span class="page-link">{{ numero }}</span></li>
+              {% else %}
+                <li class="page-item">
+                  <a class="page-link" href="?{% if parametros %}{{ parametros }}&amp;{% endif %}page={{ numero }}">{{ numero }}</a>
+                </li>
+              {% endif %}
+            {% endfor %}
+
+            {% if page_obj.has_next %}
+              <li class="page-item">
+                <a class="page-link" href="?{% if parametros %}{{ parametros }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Siguiente</a>
+              </li>
+            {% else %}
+              <li class="page-item disabled"><span class="page-link">Siguiente</span></li>
+            {% endif %}
+          </ul>
+        </nav>
+      {% endif %}
+    {% elif q %}
+      <div class="text-center py-5">
+        <p class="text-body-secondary mb-3">No encontramos anuncios para «{{ q }}»</p>
+        {# Quita solo la búsqueda: conserva la categoría y los filtros. #}
+        <a href="{% url 'catalogo:lista' %}{{ url_sin_busqueda }}"
+           class="btn btn-outline-primary">Limpiar búsqueda</a>
+      </div>
+    {% elif filtros_panel %}
+      <div class="text-center py-5">
+        <p class="text-body-secondary mb-3">No encontramos anuncios con esos filtros.</p>
+        <a href="{% url 'catalogo:lista' %}" class="btn btn-outline-primary">Limpiar todo</a>
+      </div>
+    {% else %}
+      <div class="text-center py-5">
+        <p class="text-body-secondary mb-3">Todavía no hay anuncios{% if categoria_actual %} en {{ categoria_actual.nombre }}{% endif %}.</p>
+        {% if user.is_authenticated %}
+          <a href="{% url 'anuncios:publicar' %}" class="btn btn-primary">Publicar</a>
+        {% else %}
+          {# Sin sesión no se puede publicar: se pide iniciar sesión primero. #}
+          <a href="{% url 'usuarios:login' %}" class="btn btn-primary">Inicia sesión para publicar</a>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+</div>
 {% endblock %}
