@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% block title %}Revisar «{{ anuncio.titulo }}» · UPBuy{% endblock %}
+
+{% block content %}
+<a href="{% url 'moderacion:cola' %}" class="d-inline-block mb-3 text-decoration-none">← Volver a la cola</a>
+
+<div class="row g-4">
+  <div class="col-12 col-md-6">
+    <div class="row g-2">
+      {% for foto in anuncio.fotos.all %}
+        <div class="{% if forloop.first %}col-12{% else %}col-6{% endif %}">
+          <img src="{{ foto.imagen.url }}" alt="{{ anuncio.titulo }} · foto {{ forloop.counter }}"
+               class="w-100 rounded bg-body-secondary" style="aspect-ratio: 4 / 3; object-fit: contain;">
+        </div>
+      {% empty %}
+        <div class="col-12">
+          <div class="rounded bg-secondary-subtle text-body-secondary d-flex align-items-center justify-content-center"
+               style="aspect-ratio: 4 / 3;">Sin foto</div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="col-12 col-md-6">
+    <span class="badge text-bg-warning mb-2">En revisión</span>
+    <h1 class="h3 mb-2">{{ anuncio.titulo }}</h1>
+    <p class="display-6 fw-bold mb-3">Bs {{ anuncio.precio|floatformat:2 }}</p>
+
+    <dl class="mb-3">
+      <dt>Categoría</dt>
+      <dd>{{ anuncio.categoria.nombre }}</dd>
+      <dt>Estado del producto</dt>
+      <dd>{{ anuncio.get_estado_producto_display }}</dd>
+      <dt>Punto de entrega</dt>
+      <dd>{{ anuncio.get_punto_entrega_display }}</dd>
+      {% if anuncio.horario_entrega %}
+        <dt>Horario de entrega</dt>
+        <dd>{{ anuncio.horario_entrega }}</dd>
+      {% endif %}
+      <dt>Enviado</dt>
+      <dd>{{ anuncio.creado_en|date:"d/m/Y H:i" }}</dd>
+    </dl>
+
+    {% if anuncio.descripcion %}
+      <h2 class="h6">Descripción</h2>
+      <div class="mb-3">{{ anuncio.descripcion|linebreaks }}</div>
+    {% endif %}
+
+    {% include "usuarios/_tarjeta_vendedor.html" with vendedor=anuncio.vendedor %}
+
+    <form method="post" class="card mt-3" novalidate>
+      <div class="card-body">
+        {% csrf_token %}
+        <h2 class="h6 card-title">Tu decisión</h2>
+        {{ form.accion.errors }}
+        <label for="{{ form.motivo.id_for_label }}" class="form-label">{{ form.motivo.label }}</label>
+        <textarea name="{{ form.motivo.html_name }}" id="{{ form.motivo.id_for_label }}" rows="3" maxlength="500"
+                  class="form-control{% if form.motivo.errors %} is-invalid{% endif %}"
+                  placeholder="Ej.: la foto no muestra el producto real.">{{ form.motivo.value|default:"" }}</textarea>
+        {% for error in form.motivo.errors %}
+          <div class="invalid-feedback">{{ error }}</div>
+        {% endfor %}
+        <div class="form-text mb-3">{{ form.motivo.help_text }}</div>
+        <div class="d-grid d-sm-flex gap-2">
+          <button type="submit" name="accion" value="aprobar" class="btn btn-success">Aprobar</button>
+          <button type="submit" name="accion" value="rechazar" class="btn btn-outline-danger">Rechazar</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
