@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% load l10n %}
+
+{% block title %}Chat con {{ otro.first_name|default:otro.email }} · UPBuy{% endblock %}
+
+{% block content %}
+<div class="mx-auto" style="max-width: 720px;">
+  <a href="{% url 'chat:lista' %}" class="d-inline-block mb-3 text-decoration-none">← Mis conversaciones</a>
+
+  {# Criterio 2: el anuncio queda fijado arriba del chat. #}
+  <div class="card shadow-sm mb-3 sticky-top" style="top: .5rem; z-index: 2;">
+    <div class="card-body d-flex align-items-center gap-3 py-2">
+      {% with foto=anuncio.fotos.first %}
+        {% if foto %}
+          <img src="{{ foto.imagen.url }}" alt="" class="rounded flex-shrink-0" width="56" height="56" style="object-fit: cover;">
+        {% else %}
+          <div class="rounded bg-secondary-subtle flex-shrink-0" style="width:56px;height:56px;"></div>
+        {% endif %}
+      {% endwith %}
+      <div class="flex-grow-1" style="min-width: 0;">
+        <div class="fw-semibold text-truncate">{{ anuncio.titulo }}</div>
+        <div class="small text-body-secondary">
+          Bs {{ anuncio.precio|floatformat:2 }} · con {{ otro.first_name|default:otro.email }}
+        </div>
+      </div>
+      {% if anuncio.estado == "activo" %}
+        <a href="{% url 'catalogo:detalle' anuncio.pk %}" class="btn btn-outline-primary btn-sm flex-shrink-0">Ver</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <div id="mensajes" class="border rounded p-3 mb-3 bg-body-tertiary d-flex flex-column gap-2"
+       style="height: 55vh; overflow-y: auto;"
+       data-url="{% url 'chat:mensajes' conversacion.pk %}"
+       data-ultimo="{{ mensajes_chat.last.id|default:0|unlocalize }}">
+    {% for m in mensajes_chat %}
+      <div class="chat-msg {% if m.autor_id == user.pk %}chat-mio{% endif %}" data-id="{{ m.id }}">
+        <div class="chat-burbuja">{{ m.texto|linebreaksbr }}</div>
+        <div class="chat-hora">{{ m.enviado_en|date:"d/m H:i" }}</div>
+      </div>
+    {% empty %}
+      <p id="chat-vacio" class="text-body-secondary text-center my-auto">
+        Todavía no hay mensajes. Escribe para coordinar la compra y la entrega.
+      </p>
+    {% endfor %}
+  </div>
+
+  <form id="form-chat" method="post" class="d-flex gap-2 align-items-end" novalidate>
+    {% csrf_token %}
+    <div class="flex-grow-1">
+      {{ form.texto }}
+      <div id="chat-error" class="invalid-feedback d-block">{{ form.texto.errors|first|default:"" }}</div>
+    </div>
+    <button type="submit" class="btn btn-primary">Enviar</button>
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+  .chat-msg { max-width: 80%; align-self: flex-start; }
+  .chat-msg.chat-mio { align-self: flex-end; text-align: right; }
+  .chat-burbuja { display: inline-block; padding: .45rem .75rem; border-radius: 1rem;
+                  background: var(--bs-body-bg); border: 1px solid var(--bs-border-color);
+                  text-align: left; word-break: break-word; }
+  .chat-mio .chat-burbuja { background: var(--bs-primary); color: #fff; border-color: var(--bs-primary); }
+  .chat-hora { font-size: .7rem; color: var(--bs-secondary-color); margin-top: .1rem; }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const caja = document.getElementById("mensajes");
+  const form = document.getElementById("form-chat");
+  const texto = form.querySelector("textarea");
+  const error = document.getElementById("chat-error");
+  let ultimo = parseInt(caja.dataset.ultimo, 10) || 0;
+
+  function bajar() { caja.scrollTop = caja.scrollHeight; }
+
+  function agregar(m) {
+    if (m.id <= ultimo) return;
+    ultimo = m.id;
+    const vacio = document.getElementById("chat-vacio");
+    if (vacio) vacio.remove();
+    const div = document.createElement("div");
+    div.className = "chat-msg" + (m.mio ? " chat-mio" : "");
+    div.dataset.id = m.id;
+    const burbuja = document.createElement("div");
+    burbuja.className = "chat-burbuja";
+    burbuja.textContent = m.texto;          // textContent: nunca se interpreta HTML
+    const hora = document.createElement("div");
+    hora.className = "chat-hora";
+    hora.textContent = m.hora;
+    div.append(burbuja, hora);
+    caja.append(div);
+    bajar();
+  }
+
+  // Criterio 3: cada 3 segundos se piden los mensajes nuevos, sin recargar.
+  async function consultar() {
+    try {
+      const r = await fetch(caja.dataset.url + "?despues=" + ultimo, { headers: { "x-requested-with": "fetch" } });
+      if (r.ok) (await r.json()).mensajes.forEach(agregar);
+    } catch (e) { /* sin conexión: se reintenta en la próxima vuelta */ }
+  }
+  setInterval(consultar, 3000);
+
+  form.addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    error.textContent = "";
+    if (!texto.value.trim()) { error.textContent = "Escribe un mensaje antes de enviarlo."; return; }
+    const r = await fetch(window.location.href, {
+      method: "POST", body: new FormData(form), headers: { "x-requested-with": "fetch" },
+    });
+    const datos = await r.json();
+    if (r.ok) { agregar(datos.mensaje); texto.value = ""; texto.focus(); }
+    else { error.textContent = datos.error; }
+  });
+
+  // Enter envía; Shift+Enter hace salto de línea.
+  texto.addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); form.requestSubmit(); }
+  });
+
+  bajar();
+})();
+</script>
+{% endblock %}

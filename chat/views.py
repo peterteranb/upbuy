@@ -1,9 +1,17 @@
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import JsonResponse
-from django.shortcuts import render
+from django.http import Http404, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from anuncios.models import Anuncio
+
+from .forms import MensajeForm
+from .models import Conversacion, Mensaje
 
 
-# ---- Provisionales (UP-49). Se reemplazan en UP-35 (Uriel) y UP-36 (Santiago) ----
+# ---- Provisional (UP-49). Santiago la reemplaza en UP-36 ----
 @login_required
 def lista(request):
     return render(request, "pendiente.html", {
@@ -11,21 +19,84 @@ def lista(request):
     })
 
 
+# ---- UP-35 · HU-22 Chat con el vendedor ----
+
+def _conversacion_del_usuario(request, pk):
+    """La conversación solo existe para sus dos participantes; para cualquier otro, 404."""
+    conversacion = get_object_or_404(
+        Conversacion.objects.select_related("anuncio", "comprador", "vendedor"), pk=pk
+    )
+    if not conversacion.participa(request.user):
+        raise Http404
+    return conversacion
+
+
+def mensaje_a_dict(mensaje, usuario):
+    """Forma JSON de un mensaje. UP-37 agrega aquí el archivo adjunto."""
+    return {
+        "id": mensaje.id,
+        "texto": mensaje.texto,
+        "mio": mensaje.autor_id == usuario.pk,
+        "hora": timezone.localtime(mensaje.enviado_en).strftime("%d/%m %H:%M"),
+    }
+
+
+def _marcar_leidos(conversacion, usuario):
+    """Al abrir o consultar el chat, los mensajes de la otra persona quedan leídos (lo usa UP-36)."""
+    conversacion.mensajes.filter(leido=False).exclude(autor=usuario).update(leido=True)
+
+
 @login_required
+@require_POST
 def iniciar(request, pk):
-    return render(request, "pendiente.html", {
-        "titulo": f"Contactar al vendedor del anuncio #{pk}", "responsable": "Uriel", "jira": "UP-35",
-    })
+    """«Contactar al vendedor»: abre la conversación de este anuncio, o la que ya existía."""
+    anuncio = get_object_or_404(Anuncio, pk=pk, estado=Anuncio.Estado.ACTIVO)
+    if anuncio.vendedor_id == request.user.pk:
+        messages.error(request, "No puedes abrir un chat con tu propio anuncio.")
+        return redirect("catalogo:detalle", pk=anuncio.pk)
+    conversacion, _ = Conversacion.objects.get_or_create(
+        anuncio=anuncio,
+        comprador=request.user,
+        defaults={"vendedor": anuncio.vendedor},
+    )
+    return redirect("chat:conversacion", pk=conversacion.pk)
 
 
 @login_required
 def conversacion(request, pk):
-    return render(request, "pendiente.html", {
-        "titulo": f"Conversación #{pk}", "responsable": "Uriel", "jira": "UP-35",
+    conversacion = _conversacion_del_usuario(request, pk)
+    form = MensajeForm(request.POST or None)
+    es_fetch = request.headers.get("x-requested-with") == "fetch"
+
+    if request.method == "POST":
+        if form.is_valid():
+            mensaje = Mensaje.objects.create(
+                conversacion=conversacion, autor=request.user, texto=form.cleaned_data["texto"]
+            )
+            conversacion.save(update_fields=["actualizado_en"])
+            if es_fetch:
+                return JsonResponse({"mensaje": mensaje_a_dict(mensaje, request.user)}, status=201)
+            return redirect("chat:conversacion", pk=conversacion.pk)
+        if es_fetch:
+            return JsonResponse({"error": form.errors["texto"][0]}, status=400)
+
+    _marcar_leidos(conversacion, request.user)
+    return render(request, "chat/conversacion.html", {
+        "conversacion": conversacion,
+        "anuncio": conversacion.anuncio,
+        "otro": conversacion.otro_participante(request.user),
+        "mensajes_chat": conversacion.mensajes.select_related("autor"),
+        "form": form,
     })
 
 
 @login_required
 def mensajes(request, pk):
-    """Devuelve los mensajes en JSON; el chat la consulta cada 3 segundos (UP-35)."""
-    return JsonResponse({"mensajes": []})
+    """Mensajes en JSON. El chat la consulta cada 3 segundos con ?despues=<id del último>."""
+    conversacion = _conversacion_del_usuario(request, pk)
+    nuevos = conversacion.mensajes.all()
+    despues = request.GET.get("despues", "")
+    if despues.isdigit():
+        nuevos = nuevos.filter(id__gt=int(despues))
+    _marcar_leidos(conversacion, request.user)
+    return JsonResponse({"mensajes": [mensaje_a_dict(m, request.user) for m in nuevos]})
