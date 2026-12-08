@@ -136,6 +136,8 @@
 
             {% endif %}
 
+            {% include "anuncios/_boton_vendido.html" with anuncio=anuncio %}
+
             {% if anuncio.estado != "vendido" %}
 
                 <a href="{% url 'anuncios:editar' anuncio.pk %}"

@@ -14,6 +14,8 @@ urlpatterns = [
     path("anuncios/", include("anuncios.urls")),
     path("moderacion/", include("moderacion.urls")),
     path("denuncias/", include("denuncias.urls")),
+    path("chat/", include("chat.urls")),
+    path("calificaciones/", include("calificaciones.urls")),
 ]
 
 if settings.DEBUG:

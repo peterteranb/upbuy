@@ -1,0 +1,4 @@
+{# UP-21 · Botón «Marcar como vendido». Recibe `anuncio`. Solo para anuncios activos. #}
+{% if anuncio.estado == "activo" %}
+  <a href="{% url 'anuncios:marcar_vendido' anuncio.pk %}" class="btn btn-outline-success btn-sm">Marcar como vendido</a>
+{% endif %}

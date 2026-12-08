@@ -65,6 +65,8 @@
     <p class="small text-body-secondary">Publicado el {{ anuncio.creado_en|date:'d/m/Y' }}</p>
 
     {% include "usuarios/_tarjeta_vendedor.html" with vendedor=anuncio.vendedor %}
+    {% include "calificaciones/_resumen_vendedor.html" with vendedor=anuncio.vendedor %}
+    {% include "chat/_boton_contactar.html" with anuncio=anuncio %}
     {% include "denuncias/_boton_denunciar.html" with anuncio=anuncio %}
   </div>
 </div>
