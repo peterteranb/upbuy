@@ -117,3 +117,10 @@ def eliminar(request, pk):
         return redirect("anuncios:mis_anuncios")
 
     return render(request, "anuncios/eliminar.html", {"anuncio": anuncio})
+
+# ---- Provisional (UP-49). Gonzalo la reemplaza en UP-21 ----
+@login_required
+def marcar_vendido(request, pk):
+    return render(request, "pendiente.html", {
+        "titulo": f"Marcar como vendido el anuncio #{pk}", "responsable": "Gonzalo", "jira": "UP-21",
+    })

@@ -12,6 +12,7 @@
         {% if user.is_authenticated %}
           <a class="btn btn-light btn-sm fw-semibold" href="{% url 'anuncios:publicar' %}">Publicar</a>
           <a class="nav-link" href="{% url 'anuncios:mis_anuncios' %}">Mis anuncios</a>
+          <a class="nav-link" href="{% url 'chat:lista' %}">Mis conversaciones</a>
           <a class="nav-link" href="{% url 'usuarios:perfil' %}">Mi perfil</a>
           {% if user.is_staff %}
             <a class="nav-link" href="{% url 'moderacion:cola' %}">Moderación</a>

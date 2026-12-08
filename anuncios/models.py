@@ -101,6 +101,16 @@ class Anuncio(models.Model):
     )
 
     revisado_en = models.DateTimeField("revisado en", null=True, blank=True)
+    # Sprint 3 (UP-21): a quién se vendió y cuándo. El comprador es opcional porque se puede
+    # marcar como vendido sin que nadie haya escrito por el chat.
+    comprador = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="compras"
+    )
+    vendido_en = models.DateTimeField("vendido en", null=True, blank=True)
 
     creado_en = models.DateTimeField(auto_now_add=True)
 

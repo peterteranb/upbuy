@@ -47,6 +47,8 @@ INSTALLED_APPS = [
     'catalogo',
     'moderacion',
     'denuncias',
+    'chat',
+    'calificaciones',
 ]
 
 MIDDLEWARE = [
