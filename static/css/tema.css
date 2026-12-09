@@ -215,15 +215,24 @@ form.card {
   }
 }
 
+/* Suben al pasar el mouse solo las tarjetas que se pueden abrir: la tarjeta de anuncio
+   del catalogo (la unica .card hecha con <article>, catalogo/_tarjeta_anuncio.html) y las
+   filas de la cola de moderacion (list-group-item-action). Las tarjetas de formularios,
+   perfil, chat y Mis anuncios quedan quietas. En la fase 2 se puede pasar a una clase propia. */
 @media (hover: hover) and (min-width: 992px) and (prefers-reduced-motion: no-preference) {
-  .card {
+  article.card,
+  .list-group-item-action {
     transition: transform .2s ease, box-shadow .2s ease;
   }
 
-  .card:hover,
-  .card.shadow-sm:hover {
+  article.card:hover {
     transform: translateY(-3px);
     box-shadow: var(--upb-brillo-interno), 0 12px 28px rgba(5, 9, 20, .45) !important;
+  }
+
+  .list-group-item-action:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 22px rgba(5, 9, 20, .4);
   }
 }
 
@@ -506,7 +515,8 @@ summary:focus-visible,
     scroll-behavior: auto !important;
   }
 
-  .card:hover {
+  article.card:hover,
+  .list-group-item-action:hover {
     transform: none;
   }
 }

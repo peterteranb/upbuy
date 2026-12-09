@@ -61,7 +61,7 @@ Tipografía: la de Bootstrap (fuente del sistema). **No agregar Google Fonts.**
 - Borde superior más claro, `rgba(238, 242, 248, .30)`, como reflejo de luz, y un brillo interno sutil con `box-shadow` inset claro.
 - **Tarjetas con formulario (`form.card` y `.card:has(form)`): fondo a .7**, para que el rojo de error pase AA con el fondo detrás. Primero se tiene que poder leer: si otra tarjeta queda difícil de leer, se le sube la opacidad a esa.
 - Respaldo: `@supports not (backdrop-filter: blur(1px))` → fondo sólido `--upb-marino`.
-- Al pasar el mouse: sube 2–4 px y la sombra crece (solo en escritorio y sin «reducir movimiento»).
+- Al pasar el mouse sube 2–4 px y la sombra crece, **solo en lo que se puede abrir**: la tarjeta de anuncio del catálogo y las filas de la cola de moderación. Las tarjetas de formularios, perfil, chat y Mis anuncios quedan quietas. Solo en escritorio y sin «reducir movimiento».
 
 **Botones neumorphism (secundarios)**
 - Se aplica a `btn-outline-*`, `btn-light`, `btn-secondary`, los chips de categoría y el botón «Filtros».
