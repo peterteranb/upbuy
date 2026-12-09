@@ -226,3 +226,135 @@ class ChatTests(TestCase):
         self.client.post(reverse("chat:conversacion", args=[conversacion.pk]), {"texto": "Hola"})
         conversacion.refresh_from_db()
         self.assertGreater(conversacion.actualizado_en, antes)
+
+
+
+# ---- UP-36 · HU-23 Mis conversaciones ----
+from datetime import timedelta
+
+from django.utils import timezone
+
+
+class MisConversacionesTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        Usuario = get_user_model()
+        cls.vendedor = Usuario.objects.create_user(
+            email="vende@upb.edu", password="clave-segura-123", first_name="Vera", last_name="Soto"
+        )
+        cls.comprador = Usuario.objects.create_user(
+            email="compra@upb.edu", password="clave-segura-123", first_name="Carlos", last_name="Mena"
+        )
+        cls.otra = Usuario.objects.create_user(
+            email="otra@upb.edu", password="clave-segura-123", first_name="Olga", last_name="Ruiz"
+        )
+        libros = Categoria.objects.get(nombre="Libros")
+
+        def anuncio(titulo, vendedor):
+            return Anuncio.objects.create(
+                vendedor=vendedor, categoria=libros, titulo=titulo,
+                estado_producto=Anuncio.EstadoProducto.USADO, precio=Decimal("80.00"),
+                punto_entrega=Anuncio.PuntoEntrega.BIBLIOTECA, estado=Anuncio.Estado.ACTIVO,
+            )
+
+        cls.libro = anuncio("Libro de física", cls.vendedor)
+        cls.calculadora = anuncio("Calculadora científica", cls.vendedor)
+        cls.ajeno = anuncio("Mochila azul", cls.otra)
+
+        cls.chat_libro = Conversacion.objects.create(anuncio=cls.libro, comprador=cls.comprador, vendedor=cls.vendedor)
+        cls.chat_calc = Conversacion.objects.create(anuncio=cls.calculadora, comprador=cls.comprador, vendedor=cls.vendedor)
+        cls.chat_ajeno = Conversacion.objects.create(anuncio=cls.ajeno, comprador=cls.vendedor, vendedor=cls.otra)
+
+    def setUp(self):
+        self.url = reverse("chat:lista")
+
+    def mensaje(self, conversacion, autor, texto, hace_minutos=0):
+        m = Mensaje.objects.create(conversacion=conversacion, autor=autor, texto=texto)
+        Mensaje.objects.filter(pk=m.pk).update(enviado_en=timezone.now() - timedelta(minutes=hace_minutos))
+        return m
+
+    def test_anonimo_va_al_login(self):
+        respuesta = self.client.get(self.url)
+        self.assertRedirects(respuesta, f"{reverse('usuarios:login')}?next={self.url}")
+
+    # Criterio 1
+    def test_ordenada_por_el_ultimo_mensaje(self):
+        self.mensaje(self.chat_libro, self.comprador, "Hola, ¿sigue disponible?", hace_minutos=30)
+        self.mensaje(self.chat_calc, self.comprador, "¿La calculadora funciona?", hace_minutos=5)
+        self.client.force_login(self.vendedor)
+        conversaciones = self.client.get(self.url).context["conversaciones"]
+        self.assertEqual([c.pk for c in conversaciones][:2], [self.chat_calc.pk, self.chat_libro.pk])
+
+        self.mensaje(self.chat_libro, self.comprador, "¿Me lo dejas en 70?", hace_minutos=0)
+        conversaciones = self.client.get(self.url).context["conversaciones"]
+        self.assertEqual(conversaciones[0].pk, self.chat_libro.pk)
+
+    def test_muestra_anuncio_otra_persona_y_vista_previa(self):
+        self.mensaje(self.chat_libro, self.comprador, "Hola, ¿sigue disponible?")
+        self.client.force_login(self.vendedor)
+        respuesta = self.client.get(self.url)
+        self.assertContains(respuesta, "Libro de física")
+        self.assertContains(respuesta, "Carlos Mena")
+        self.assertContains(respuesta, "Hola, ¿sigue disponible?")
+        self.assertContains(respuesta, reverse("chat:conversacion", args=[self.chat_libro.pk]))
+
+    def test_vista_previa_de_mi_ultimo_mensaje_dice_tu(self):
+        self.mensaje(self.chat_libro, self.vendedor, "Sí, está disponible")
+        self.client.force_login(self.vendedor)
+        self.assertContains(self.client.get(self.url), "Tú: Sí, está disponible")
+
+    # Criterio 2
+    def test_cuenta_los_no_leidos_de_la_otra_persona(self):
+        self.mensaje(self.chat_libro, self.comprador, "Hola", hace_minutos=3)
+        self.mensaje(self.chat_libro, self.comprador, "¿Sigue disponible?", hace_minutos=2)
+        self.mensaje(self.chat_libro, self.vendedor, "Sí", hace_minutos=1)  # los míos no cuentan
+        self.client.force_login(self.vendedor)
+        respuesta = self.client.get(self.url)
+        chat = next(c for c in respuesta.context["conversaciones"] if c.pk == self.chat_libro.pk)
+        self.assertEqual(chat.no_leidos, 2)
+        self.assertContains(respuesta, "2 sin leer")
+
+    def test_al_abrir_la_conversacion_se_marcan_leidos(self):
+        self.mensaje(self.chat_libro, self.comprador, "Hola")
+        self.client.force_login(self.vendedor)
+        self.client.get(reverse("chat:conversacion", args=[self.chat_libro.pk]))
+        respuesta = self.client.get(self.url)
+        chat = next(c for c in respuesta.context["conversaciones"] if c.pk == self.chat_libro.pk)
+        self.assertEqual(chat.no_leidos, 0)
+        self.assertNotContains(respuesta, "sin leer")
+
+    # Criterio 3
+    def test_solo_veo_las_conversaciones_en_las_que_participo(self):
+        self.client.force_login(self.comprador)
+        conversaciones = self.client.get(self.url).context["conversaciones"]
+        self.assertEqual({c.pk for c in conversaciones}, {self.chat_libro.pk, self.chat_calc.pk})
+
+        self.client.force_login(self.otra)
+        respuesta = self.client.get(self.url)
+        self.assertEqual([c.pk for c in respuesta.context["conversaciones"]], [self.chat_ajeno.pk])
+        self.assertNotContains(respuesta, "Libro de física")
+
+    def test_como_comprador_veo_al_vendedor(self):
+        self.client.force_login(self.comprador)
+        respuesta = self.client.get(self.url)
+        self.assertContains(respuesta, "Vendedor:")
+        self.assertContains(respuesta, "Vera Soto")
+
+    # Criterio 4
+    def test_sin_conversaciones_muestra_mensaje(self):
+        Usuario = get_user_model()
+        nuevo = Usuario.objects.create_user(email="nuevo@upb.edu", password="clave-segura-123")
+        self.client.force_login(nuevo)
+        respuesta = self.client.get(self.url)
+        self.assertContains(respuesta, "Todavía no tienes conversaciones")
+
+    # Criterio 5
+    def test_textos_largos_se_recortan_para_360_px(self):
+        self.mensaje(self.chat_libro, self.comprador, "a" * 300)
+        self.client.force_login(self.vendedor)
+        respuesta = self.client.get(self.url)
+        self.assertContains(respuesta, "text-truncate")
+        self.assertNotContains(respuesta, "a" * 100)
+
+
+
