@@ -1,5 +1,6 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db.models import Count, F, OuterRef, Q, Subquery
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -11,12 +12,29 @@ from .forms import MensajeForm
 from .models import Conversacion, Mensaje
 
 
-# ---- Provisional (UP-49). Santiago la reemplaza en UP-36 ----
+# ---- UP-36 · HU-23 Mis conversaciones ----
 @login_required
 def lista(request):
-    return render(request, "pendiente.html", {
-        "titulo": "Mis conversaciones", "responsable": "Santiago", "jira": "UP-36",
-    })
+    """Conversaciones en las que participo, la del último mensaje primero."""
+    usuario = request.user
+    ultimo = Mensaje.objects.filter(conversacion=OuterRef("pk")).order_by("-enviado_en", "-id")
+    conversaciones = list(
+        Conversacion.objects.filter(Q(comprador=usuario) | Q(vendedor=usuario))
+        .select_related("anuncio", "comprador", "vendedor")
+        .prefetch_related("anuncio__fotos")
+        .annotate(
+            no_leidos=Count("mensajes", filter=Q(mensajes__leido=False) & ~Q(mensajes__autor=usuario)),
+            ultimo_texto=Subquery(ultimo.values("texto")[:1]),
+            ultimo_archivo=Subquery(ultimo.values("archivo")[:1]),
+            ultimo_autor=Subquery(ultimo.values("autor")[:1]),
+            ultimo_en=Subquery(ultimo.values("enviado_en")[:1]),
+        )
+        .order_by(F("ultimo_en").desc(nulls_last=True), "-actualizado_en")
+    )
+    for conversacion in conversaciones:
+        conversacion.otro = conversacion.otro_participante(usuario)
+        conversacion.foto = next(iter(conversacion.anuncio.fotos.all()), None)
+    return render(request, "chat/lista.html", {"conversaciones": conversaciones})
 
 
 # ---- UP-35 · HU-22 Chat con el vendedor ----
