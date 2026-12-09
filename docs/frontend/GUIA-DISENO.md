@@ -40,21 +40,26 @@ Tipografía: la de Bootstrap (fuente del sistema). **No agregar Google Fonts.**
   - se redefinen las variables de Bootstrap (`--bs-body-bg`, `--bs-body-color`, `--bs-primary`, `--bs-primary-rgb`, `--bs-link-color`, `--bs-border-color`, `--bs-danger`, `--bs-success`, `--bs-card-bg`, etc.).
 
   Así las clases que ya usan las plantillas (`btn-primary`, `card`, `badge`, `form-control`, `alert`) toman el tema **sin editar esas plantillas**.
-- Sin frameworks nuevos ni build: CSS y, como máximo, un JS chico en `static/js/tema.js` (se crea en la fase 2, para el parallax).
+- Sin frameworks nuevos ni build: CSS y un JS chico en `static/js/tema.js`, cargado con `defer` (fondo animado en la fase 1; el parallax se le suma en la fase 2).
 - Iconos: Bootstrap Icons por CDN, solo si hace falta.
 
 ## 3. Elementos visuales
 
-**Fondo gradient mesh (todas las páginas)**
-- Va en `body::before`, con `position: fixed; inset: 0; z-index: -1`. No usar `background-attachment: fixed`, que se traba en el celular.
-- Dos o tres `radial-gradient` suaves sobre `--upb-noche`:
-  - celeste al 15–20 % arriba a la izquierda;
-  - acero al 40–50 % arriba a la derecha;
-  - un toque naranja muy tenue (≤10 %) abajo.
-- Sin imágenes: solo CSS.
+**Fondo animado con bolas de color (todas las páginas)**
+- `<canvas>` fijo detrás de todo (`position: fixed; inset: 0; z-index: -1; pointer-events: none`), creado y animado por `static/js/tema.js`. No usar `background-attachment: fixed`, que se traba en el celular.
+- 7 bolas grandes en escritorio y 4 con menos de 768 px: celeste, azul intermedio `#2F6DB5`, acero, naranja tenue, marino, y una celeste y una azul más chicas. Cada una es un degradado radial suave sobre `--upb-noche`, sin bordes duros.
+- Se mueven lento (10 a 18 px por segundo), rebotan en los bordes y chocan entre sí (choque elástico; el radio de choque es la mitad del radio visible). Donde se cruzan, los colores se mezclan con `globalCompositeOperation = "screen"`.
+- Opacidad en el centro de cada bola: celeste 20 %, azul 26 %, acero 45 %, marino 60 % y naranja 10 %. Están calculadas para que el texto pase AA aun donde se cruzan tres bolas. Si se suben, hay que volver a medir el contraste.
+- **Sin filtros CSS ni SVG:** todo el difuminado sale de los degradados. Cada bola se pinta una vez en un canvas propio y en cada cuadro solo se copia; el canvas trabaja a media resolución.
+- Rendimiento: como máximo 30 cuadros por segundo, en pausa cuando la pestaña no está visible (`visibilitychange`) y ajustado al redimensionar la ventana.
+- Con «reducir movimiento» se dibuja un solo cuadro y no se anima.
+- **Respaldo sin JS:** tres manchas en CSS (`html::before`, `html::after` y `body::before`), animadas solo con `transform` y `opacity`, en ciclos de 28 a 40 s (más lentas y sin la de acero en el celular). El JS pone la clase `upb-fondo-js` en `<html>` después de dibujar el primer cuadro, y esa clase apaga las manchas CSS.
+- Grano encima de todo el fondo: ruido SVG en data URI (`body::after`) al 4 %.
 
 **Tarjetas glassmorphism (`.card` y la tarjeta de anuncio)**
-- `background: rgba(28, 37, 65, .55)`, `backdrop-filter: blur(14px) saturate(140%)` (más `-webkit-`), borde de 1 px en `rgba(91, 192, 222, .18)` y radio de 16 px.
+- `background: rgba(28, 37, 65, .35)`, `backdrop-filter: blur(20px) saturate(160%)` (más `-webkit-`), borde de 1 px en `rgba(91, 192, 222, .18)` y radio de 16 px.
+- Borde superior más claro, `rgba(238, 242, 248, .30)`, como reflejo de luz, y un brillo interno sutil con `box-shadow` inset claro.
+- **Tarjetas con formulario (`form.card` y `.card:has(form)`): fondo a .7**, para que el rojo de error pase AA con el fondo detrás. Primero se tiene que poder leer: si otra tarjeta queda difícil de leer, se le sube la opacidad a esa.
 - Respaldo: `@supports not (backdrop-filter: blur(1px))` → fondo sólido `--upb-marino`.
 - Al pasar el mouse: sube 2–4 px y la sombra crece (solo en escritorio y sin «reducir movimiento»).
 
@@ -84,11 +89,11 @@ Tipografía: la de Bootstrap (fuente del sistema). **No agregar Google Fonts.**
 | Vendido | acero |
 
 - Alertas (`partials/_mensajes.html`): fondo de vidrio con una barra a la izquierda del color del tipo.
-- `@media (prefers-reduced-motion: reduce)`: sin transiciones, sin animaciones y sin parallax.
+- `@media (prefers-reduced-motion: reduce)`: sin transiciones, sin animaciones y sin parallax; el fondo animado queda quieto.
 
 ## 4. Fases (para no chocar con los PR del Sprint 3)
-1. **Tema global:** `tema.css`, `base.html`, `partials/_navbar.html`, `partials/_footer.html` y `partials/_mensajes.html`. Nada más.
-2. **Catálogo:** `static/js/tema.js` (parallax), `catalogo/lista.html` (hero) y `catalogo/_tarjeta_anuncio.html` (tarjeta glass).
+1. **Tema global:** `tema.css`, `tema.js` (fondo animado), `base.html`, `partials/_navbar.html`, `partials/_footer.html` y `partials/_mensajes.html`. Nada más.
+2. **Catálogo:** el parallax en `static/js/tema.js`, `catalogo/lista.html` (hero) y `catalogo/_tarjeta_anuncio.html` (tarjeta glass).
 3. **Pulido por página:** detalle, chat, Mis anuncios, calificaciones y moderación. **Recién cuando estén fusionados los PR de UP-21, UP-36, UP-37, UP-38 y UP-39.** Antes de tocar una plantilla, revisa con `git log` que nadie más la esté cambiando.
 
 Una rama por fase, desde `main`: `UP-50-tema-global`, `UP-50-catalogo` y `UP-50-pulido`. Un PR por fase.

@@ -52,6 +52,12 @@ class PlantillaBaseTests(TestCase):
         self.assertLess(html.index("bootstrap.min.css"), html.index("css/upbuy.css"))
         self.assertLess(html.index("css/upbuy.css"), html.index("css/tema.css"))
 
+    def test_carga_el_fondo_animado(self):
+        """UP-50 · tema.js (fondo con canvas) se carga con defer, despues de Bootstrap."""
+        html = self.client.get(reverse("catalogo:lista")).content.decode()
+        self.assertIn('js/tema.js" defer></script>', html)
+        self.assertLess(html.index("bootstrap.bundle.min.js"), html.index("js/tema.js"))
+
     def test_navbar_publicar_es_el_boton_principal(self):
         """UP-50 · Publicar y Crear cuenta usan el boton principal (naranja) y el logo marca Buy."""
         anonimo = self.client.get(reverse("catalogo:lista"))

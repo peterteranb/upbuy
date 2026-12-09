@@ -64,38 +64,153 @@
   --bs-focus-ring-color: rgba(91, 192, 222, .4);
 }
 
-/* ---------- 3. Fondo gradient mesh ---------- */
+/* ---------- 3. Fondo que "respira" ----------
+   Tres manchas grandes y difusas (radial-gradient, sin filter) en html::before, html::after
+   y body::before, cada una anclada en su esquina para que casi no se superpongan.
+   Se animan solo con transform y opacity. body::after es el grano.
+   Opacidades elegidas para que el texto pase AA aun con todas las manchas juntas. */
 body {
   position: relative;
   background-color: var(--upb-noche);
 }
 
+html::before,
+html::after,
 body::before {
+  content: "";
+  position: fixed;
+  z-index: -3;
+  width: 75vmax;
+  height: 75vmax;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: var(--upb-mancha-anim) var(--upb-mancha-dur) ease-in-out infinite;
+}
+
+/* Celeste, arriba a la izquierda. */
+html::before {
+  --upb-mancha-anim: upb-flotar-a;
+  --upb-mancha-dur: 34s;
+  top: -30vmax;
+  left: -28vmax;
+  background: radial-gradient(closest-side, rgba(91, 192, 222, .14), rgba(91, 192, 222, .06) 55%, transparent);
+}
+
+/* Acero, arriba a la derecha. */
+html::after {
+  --upb-mancha-anim: upb-flotar-b;
+  --upb-mancha-dur: 40s;
+  top: -26vmax;
+  right: -30vmax;
+  background: radial-gradient(closest-side, rgba(58, 80, 107, .40), rgba(58, 80, 107, .18) 55%, transparent);
+}
+
+/* Azul intermedio abajo a la izquierda, con un toque de naranja muy tenue abajo a la derecha. */
+body::before {
+  --upb-mancha-anim: upb-flotar-c;
+  --upb-mancha-dur: 28s;
+  width: auto;
+  height: auto;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 55vmax 45vmax at 10% 100%, rgba(47, 109, 181, .18), transparent 70%),
+    radial-gradient(ellipse 45vmax 30vmax at 95% 105%, rgba(217, 119, 6, .07), transparent 70%);
+}
+
+/* Fondo animado con canvas (static/js/tema.js). El JS pone la clase upb-fondo-js en <html>
+   recien despues de dibujar el primer cuadro: si falla o esta desactivado, quedan las
+   manchas CSS de arriba. */
+.upb-fondo {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+html.upb-fondo-js::before,
+html.upb-fondo-js::after,
+html.upb-fondo-js body::before {
+  display: none;
+}
+
+/* Grano: ruido SVG fijo (se dibuja una sola vez y se repite), encima de las manchas. */
+body::after {
   content: "";
   position: fixed;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse 60% 50% at 0% 0%, rgba(91, 192, 222, .18), transparent 70%),
-    radial-gradient(ellipse 55% 45% at 100% 0%, rgba(58, 80, 107, .45), transparent 70%),
-    radial-gradient(ellipse 60% 40% at 50% 100%, rgba(217, 119, 6, .08), transparent 70%),
-    var(--upb-noche);
+  opacity: .04;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+}
+
+@keyframes upb-flotar-a {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: .85; }
+  33%      { transform: translate3d(8vw, 6vh, 0) scale(1.12); opacity: 1; }
+  66%      { transform: translate3d(3vw, 12vh, 0) scale(.94); opacity: .9; }
+}
+
+@keyframes upb-flotar-b {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+  40%      { transform: translate3d(-9vw, 8vh, 0) scale(.92); opacity: .8; }
+  70%      { transform: translate3d(-4vw, 3vh, 0) scale(1.1); opacity: .95; }
+}
+
+@keyframes upb-flotar-c {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: .9; }
+  50%      { transform: translate3d(5vw, -6vh, 0) scale(1.06); opacity: 1; }
+}
+
+/* Celular: sin la mancha de acero y las otras mas lentas. */
+@media (max-width: 767.98px) {
+  html::after {
+    display: none;
+  }
+
+  html::before {
+    --upb-mancha-dur: 48s;
+  }
+
+  body::before {
+    --upb-mancha-dur: 40s;
+  }
 }
 
 /* ---------- 4. Tarjetas de vidrio ---------- */
 .card {
-  --bs-card-bg: rgba(28, 37, 65, .55);
+  --bs-card-bg: rgba(28, 37, 65, .35);
   --bs-card-border-color: var(--upb-vidrio-borde);
   --bs-card-border-radius: 16px;
   --bs-card-inner-border-radius: 15px;
   --bs-card-cap-bg: rgba(11, 19, 43, .35);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
-  backdrop-filter: blur(14px) saturate(140%);
+  --upb-brillo-interno: inset 0 1px 0 rgba(238, 242, 248, .10), inset 0 0 24px rgba(238, 242, 248, .035);
+  border-top-color: rgba(238, 242, 248, .30); /* reflejo de luz arriba */
+  box-shadow: var(--upb-brillo-interno);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+}
+
+/* Tarjetas con formulario: mas opacas para que el rojo de error pase AA
+   aun con las manchas del fondo detras (4,6:1 en el peor caso). */
+/* Reglas separadas: si un navegador no entiende :has(), solo descarta esa. */
+form.card {
+  --bs-card-bg: rgba(28, 37, 65, .7);
+}
+
+.card:has(form) {
+  --bs-card-bg: rgba(28, 37, 65, .7);
+}
+
+/* shadow-sm de Bootstrap es !important: se suma al brillo interno en vez de borrarlo. */
+.card.shadow-sm {
+  box-shadow: var(--upb-brillo-interno), var(--bs-box-shadow-sm) !important;
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .card {
+  .card.card {
     --bs-card-bg: var(--upb-marino);
   }
 }
@@ -105,9 +220,10 @@ body::before {
     transition: transform .2s ease, box-shadow .2s ease;
   }
 
-  .card:hover {
+  .card:hover,
+  .card.shadow-sm:hover {
     transform: translateY(-3px);
-    box-shadow: 0 12px 28px rgba(5, 9, 20, .45);
+    box-shadow: var(--upb-brillo-interno), 0 12px 28px rgba(5, 9, 20, .45) !important;
   }
 }
 
