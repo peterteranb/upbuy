@@ -1,9 +1,10 @@
 from django.contrib import messages
+from django.utils import timezone
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 
-from .forms import AnuncioForm
+from .forms import AnuncioForm, VendidoForm
 from .models import Anuncio, FotoAnuncio
 
 
@@ -118,9 +119,34 @@ def eliminar(request, pk):
 
     return render(request, "anuncios/eliminar.html", {"anuncio": anuncio})
 
-# ---- Provisional (UP-49). Gonzalo la reemplaza en UP-21 ----
+# ---- UP-21 · Marcar un anuncio como vendido ----
 @login_required
 def marcar_vendido(request, pk):
-    return render(request, "pendiente.html", {
-        "titulo": f"Marcar como vendido el anuncio #{pk}", "responsable": "Gonzalo", "jira": "UP-21",
+    anuncio = get_object_or_404(Anuncio, pk=pk, vendedor=request.user)
+    if anuncio.estado != Anuncio.Estado.ACTIVO:
+        messages.warning(request, "Solo puedes marcar como vendido un anuncio activo.")
+        return redirect("anuncios:mis_anuncios")
+
+    if request.method == "POST":
+        form = VendidoForm(request.POST, anuncio=anuncio)
+        if form.is_valid():
+            anuncio.estado = Anuncio.Estado.VENDIDO
+            anuncio.comprador = form.cleaned_data["comprador"]
+            anuncio.vendido_en = timezone.now()
+            anuncio.save()
+            if anuncio.comprador:
+                messages.success(request, "Anuncio marcado como vendido.")
+            else:
+                messages.success(
+                    request,
+                    "Anuncio marcado como vendido. Nadie podrá calificar esta venta porque no elegiste comprador.",
+                )
+            return redirect("anuncios:mis_anuncios")
+    else:
+        form = VendidoForm(anuncio=anuncio)
+
+    return render(request, "anuncios/marcar_vendido.html", {
+        "anuncio": anuncio,
+        "form": form,
+        "hay_compradores": form.fields["comprador"].queryset.exists(),
     })

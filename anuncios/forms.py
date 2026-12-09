@@ -1,4 +1,5 @@
 from django import forms
+from django.contrib.auth import get_user_model
 
 from .models import Anuncio
 
@@ -81,3 +82,19 @@ class AnuncioForm(forms.ModelForm):
         if any(foto.size > MAX_TAMANO_FOTO for foto in fotos):
             raise forms.ValidationError("Cada foto debe pesar 5 MB o menos.")
         return fotos
+
+
+class VendidoForm(forms.Form):
+    comprador = forms.ModelChoiceField(
+        queryset=get_user_model().objects.none(),
+        required=False,
+        empty_label="Sin comprador",
+        label="¿A quién se lo vendiste?",
+    )
+
+    def __init__(self, *args, anuncio, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["comprador"].queryset = get_user_model().objects.filter(
+            conversaciones_como_comprador__anuncio=anuncio
+        ).order_by("email")
+        self.fields["comprador"].widget.attrs["class"] = "form-select"

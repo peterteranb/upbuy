@@ -64,7 +64,7 @@ class FundacionCalificacionesTests(TestCase):
     def test_marcar_vendido_responde_y_boton_solo_en_activos(self):
         url = reverse("anuncios:marcar_vendido", args=[self.anuncio.pk])
         self.client.force_login(self.vendedor)
-        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertRedirects(self.client.get(url), reverse("anuncios:mis_anuncios"))
         self.assertNotContains(self.client.get(reverse("anuncios:mis_anuncios")), url)
         self.anuncio.estado = Anuncio.Estado.ACTIVO
         self.anuncio.save()
