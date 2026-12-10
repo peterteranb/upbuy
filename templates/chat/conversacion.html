@@ -26,6 +26,7 @@
       {% if anuncio.estado == "activo" %}
         <a href="{% url 'catalogo:detalle' anuncio.pk %}" class="btn btn-outline-primary btn-sm flex-shrink-0">Ver</a>
       {% endif %}
+      {% include "calificaciones/_boton_calificar.html" %}
     </div>
   </div>
 

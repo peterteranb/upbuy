@@ -1,10 +1,40 @@
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, redirect, render
 
+from anuncios.models import Anuncio
 
-# ---- Provisional (UP-49). Gonzalo la reemplaza en UP-38 ----
+from .forms import CalificacionForm
+from .models import Calificacion
+
+# ---- UP-38 · HU-25 Calificar al vendedor ----
 @login_required
 def calificar(request, pk):
-    return render(request, "pendiente.html", {
-        "titulo": f"Calificar la compra del anuncio #{pk}", "responsable": "Gonzalo", "jira": "UP-38",
+    anuncio = get_object_or_404(
+        Anuncio.objects.select_related("vendedor").exclude(vendedor=request.user),
+        pk=pk,
+        estado=Anuncio.Estado.VENDIDO,
+        comprador=request.user,
+    )
+
+    calificacion = Calificacion.objects.filter(anuncio=anuncio).first()
+    if calificacion:
+        return render(request, "calificaciones/calificar.html", {
+            "anuncio": anuncio,
+            "calificacion": calificacion,
+        })
+
+    form = CalificacionForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        calificacion = form.save(commit=False)
+        calificacion.anuncio = anuncio
+        calificacion.comprador = request.user
+        calificacion.vendedor = anuncio.vendedor
+        calificacion.save()
+        messages.success(request, "¡Gracias! Tu calificación fue enviada.")
+        return redirect("calificaciones:calificar", pk=anuncio.pk)
+
+    return render(request, "calificaciones/calificar.html", {
+        "anuncio": anuncio,
+        "form": form,
     })

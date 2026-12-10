@@ -1,0 +1,4 @@
+{# UP-38 · Botón «Calificar». Recibe `anuncio`. Solo para su comprador, mientras no haya calificado. #}
+{% if anuncio.estado == "vendido" and anuncio.comprador_id == user.pk and not anuncio.calificacion %}
+  <a href="{% url 'calificaciones:calificar' anuncio.pk %}" class="btn btn-warning btn-sm flex-shrink-0">Calificar</a>
+{% endif %}
