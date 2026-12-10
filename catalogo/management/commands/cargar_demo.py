@@ -80,10 +80,15 @@ ANUNCIOS_EN_REVISION = [
 
 MODERADOR = {"email": "moderador@upb.edu", "first_name": "Moderador", "last_name": "UPBuy"}
 
+# UP-50: grises oscuros con un toque azulado, para que las fotos combinen con el tema oscuro.
 COLORES = [
-    (31, 78, 140), (196, 69, 54), (46, 125, 50), (123, 31, 162),
-    (230, 126, 34), (0, 121, 107), (84, 110, 122), (173, 20, 87),
+    (30, 36, 51),   # #1E2433
+    (35, 42, 56),   # #232A38
+    (42, 49, 64),   # #2A3140
+    (27, 31, 42),   # #1B1F2A
 ]
+COLOR_TITULO = (238, 242, 248)  # #EEF2F8, texto del tema
+COLOR_PIE = (244, 214, 176)     # #F4D6B0, arena
 
 
 def _fuente(tamano):
@@ -101,12 +106,12 @@ def _imagen(titulo, color, numero):
     img = Image.new("RGB", (800, 600), color)
     dibujo = ImageDraw.Draw(img)
     fuente = _fuente(44)
-    fuente_chica = _fuente(26)
+    fuente_chica = _fuente(22)
     texto = "\n".join(textwrap.wrap(titulo, width=24))
-    dibujo.multiline_text((400, 280), texto, font=fuente, fill="white", anchor="mm",
+    dibujo.multiline_text((400, 280), texto, font=fuente, fill=COLOR_TITULO, anchor="mm",
                           align="center", spacing=12)
     dibujo.text((400, 540), f"UPBuy · foto {numero}", font=fuente_chica,
-                fill=(255, 255, 255), anchor="mm")
+                fill=COLOR_PIE, anchor="mm")
     salida = BytesIO()
     img.save(salida, format="JPEG", quality=85)
     return ContentFile(salida.getvalue())

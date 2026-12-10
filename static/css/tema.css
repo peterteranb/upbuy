@@ -1,0 +1,522 @@
+/* Tema oscuro de UPBuy (UP-50, fase 1: tema global).
+   Guia: docs/frontend/GUIA-DISENO.md.
+   Se carga despues de Bootstrap y de upbuy.css, y redefine las variables de Bootstrap
+   para que las clases que ya usan las plantillas tomen el tema sin editarlas. */
+
+/* ---------- 1. Tokens ---------- */
+:root {
+  --upb-noche: #0B132B;
+  --upb-marino: #1C2541;
+  --upb-acero: #3A506B;
+  --upb-celeste: #5BC0DE;
+  --upb-arena: #F4D6B0;
+  --upb-naranja: #D97706;
+  --upb-error: #F87171;
+  --upb-exito: #4ADE80;
+  --upb-texto: #EEF2F8;
+  --upb-texto-suave: #A9B8CC;
+
+  --upb-vidrio-borde: rgba(91, 192, 222, .18);
+  --upb-sombra-neu: 6px 6px 12px rgba(5, 9, 20, .55), -4px -4px 10px rgba(58, 80, 107, .35);
+  --upb-sombra-neu-inset: inset 6px 6px 12px rgba(5, 9, 20, .55), inset -4px -4px 10px rgba(58, 80, 107, .35);
+}
+
+/* ---------- 2. Variables de Bootstrap ---------- */
+:root,
+[data-bs-theme="dark"] {
+  --bs-body-bg: var(--upb-noche);
+  --bs-body-bg-rgb: 11, 19, 43;
+  --bs-body-color: var(--upb-texto);
+  --bs-body-color-rgb: 238, 242, 248;
+  --bs-emphasis-color: #fff;
+  --bs-heading-color: inherit;
+
+  --bs-secondary-color: var(--upb-texto-suave);   /* text-muted, text-body-secondary */
+  --bs-secondary-color-rgb: 169, 184, 204;
+  --bs-secondary-bg: var(--upb-marino);           /* bg-body-secondary */
+  --bs-secondary-bg-rgb: 28, 37, 65;
+  --bs-tertiary-bg: #151D35;                      /* bg-body-tertiary */
+  --bs-tertiary-bg-rgb: 21, 29, 53;
+  --bs-secondary-bg-subtle: var(--upb-marino);    /* bg-secondary-subtle ("Sin foto") */
+
+  --bs-border-color: var(--upb-acero);
+  --bs-border-color-translucent: rgba(91, 192, 222, .18);
+
+  --bs-link-color: var(--upb-celeste);
+  --bs-link-color-rgb: 91, 192, 222;
+  --bs-link-hover-color: #8ED5EA;
+  --bs-link-hover-color-rgb: 142, 213, 234;
+
+  --bs-primary: var(--upb-naranja);
+  --bs-primary-rgb: 217, 119, 6;
+  --bs-danger: var(--upb-error);
+  --bs-danger-rgb: 248, 113, 113;
+  --bs-danger-text-emphasis: var(--upb-error);
+  --bs-success: var(--upb-exito);
+  --bs-success-rgb: 74, 222, 128;
+  --bs-success-text-emphasis: var(--upb-exito);
+
+  --bs-form-invalid-color: var(--upb-error);
+  --bs-form-invalid-border-color: var(--upb-error);
+  --bs-form-valid-color: var(--upb-exito);
+  --bs-form-valid-border-color: var(--upb-exito);
+
+  --bs-focus-ring-color: rgba(91, 192, 222, .4);
+}
+
+/* ---------- 3. Fondo que "respira" ----------
+   Tres manchas grandes y difusas (radial-gradient, sin filter) en html::before, html::after
+   y body::before, cada una anclada en su esquina para que casi no se superpongan.
+   Se animan solo con transform y opacity. body::after es el grano.
+   Opacidades elegidas para que el texto pase AA aun con todas las manchas juntas. */
+body {
+  position: relative;
+  background-color: var(--upb-noche);
+}
+
+html::before,
+html::after,
+body::before {
+  content: "";
+  position: fixed;
+  z-index: -3;
+  width: 75vmax;
+  height: 75vmax;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: var(--upb-mancha-anim) var(--upb-mancha-dur) ease-in-out infinite;
+}
+
+/* Celeste, arriba a la izquierda. */
+html::before {
+  --upb-mancha-anim: upb-flotar-a;
+  --upb-mancha-dur: 34s;
+  top: -30vmax;
+  left: -28vmax;
+  background: radial-gradient(closest-side, rgba(91, 192, 222, .14), rgba(91, 192, 222, .06) 55%, transparent);
+}
+
+/* Acero, arriba a la derecha. */
+html::after {
+  --upb-mancha-anim: upb-flotar-b;
+  --upb-mancha-dur: 40s;
+  top: -26vmax;
+  right: -30vmax;
+  background: radial-gradient(closest-side, rgba(58, 80, 107, .40), rgba(58, 80, 107, .18) 55%, transparent);
+}
+
+/* Azul intermedio abajo a la izquierda, con un toque de naranja muy tenue abajo a la derecha. */
+body::before {
+  --upb-mancha-anim: upb-flotar-c;
+  --upb-mancha-dur: 28s;
+  width: auto;
+  height: auto;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 55vmax 45vmax at 10% 100%, rgba(47, 109, 181, .18), transparent 70%),
+    radial-gradient(ellipse 45vmax 30vmax at 95% 105%, rgba(217, 119, 6, .07), transparent 70%);
+}
+
+/* Fondo animado con canvas (static/js/tema.js). El JS pone la clase upb-fondo-js en <html>
+   recien despues de dibujar el primer cuadro: si falla o esta desactivado, quedan las
+   manchas CSS de arriba. */
+.upb-fondo {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+html.upb-fondo-js::before,
+html.upb-fondo-js::after,
+html.upb-fondo-js body::before {
+  display: none;
+}
+
+/* Grano: ruido SVG fijo (se dibuja una sola vez y se repite), encima de las manchas. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: .04;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+}
+
+@keyframes upb-flotar-a {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: .85; }
+  33%      { transform: translate3d(8vw, 6vh, 0) scale(1.12); opacity: 1; }
+  66%      { transform: translate3d(3vw, 12vh, 0) scale(.94); opacity: .9; }
+}
+
+@keyframes upb-flotar-b {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+  40%      { transform: translate3d(-9vw, 8vh, 0) scale(.92); opacity: .8; }
+  70%      { transform: translate3d(-4vw, 3vh, 0) scale(1.1); opacity: .95; }
+}
+
+@keyframes upb-flotar-c {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: .9; }
+  50%      { transform: translate3d(5vw, -6vh, 0) scale(1.06); opacity: 1; }
+}
+
+/* Celular: sin la mancha de acero y las otras mas lentas. */
+@media (max-width: 767.98px) {
+  html::after {
+    display: none;
+  }
+
+  html::before {
+    --upb-mancha-dur: 48s;
+  }
+
+  body::before {
+    --upb-mancha-dur: 40s;
+  }
+}
+
+/* ---------- 4. Tarjetas de vidrio ---------- */
+.card {
+  --bs-card-bg: rgba(28, 37, 65, .35);
+  --bs-card-border-color: var(--upb-vidrio-borde);
+  --bs-card-border-radius: 16px;
+  --bs-card-inner-border-radius: 15px;
+  --bs-card-cap-bg: rgba(11, 19, 43, .35);
+  --upb-brillo-interno: inset 0 1px 0 rgba(238, 242, 248, .10), inset 0 0 24px rgba(238, 242, 248, .035);
+  border-top-color: rgba(238, 242, 248, .30); /* reflejo de luz arriba */
+  box-shadow: var(--upb-brillo-interno);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+}
+
+/* Tarjetas con formulario: mas opacas para que el rojo de error pase AA
+   aun con las manchas del fondo detras (4,6:1 en el peor caso). */
+/* Reglas separadas: si un navegador no entiende :has(), solo descarta esa. */
+form.card {
+  --bs-card-bg: rgba(28, 37, 65, .7);
+}
+
+.card:has(form) {
+  --bs-card-bg: rgba(28, 37, 65, .7);
+}
+
+/* shadow-sm de Bootstrap es !important: se suma al brillo interno en vez de borrarlo. */
+.card.shadow-sm {
+  box-shadow: var(--upb-brillo-interno), var(--bs-box-shadow-sm) !important;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .card.card {
+    --bs-card-bg: var(--upb-marino);
+  }
+}
+
+/* Suben al pasar el mouse solo las tarjetas que se pueden abrir: la tarjeta de anuncio
+   del catalogo (la unica .card hecha con <article>, catalogo/_tarjeta_anuncio.html) y las
+   filas de la cola de moderacion (list-group-item-action). Las tarjetas de formularios,
+   perfil, chat y Mis anuncios quedan quietas. En la fase 2 se puede pasar a una clase propia. */
+@media (hover: hover) and (min-width: 992px) and (prefers-reduced-motion: no-preference) {
+  article.card,
+  .list-group-item-action {
+    transition: transform .2s ease, box-shadow .2s ease;
+  }
+
+  article.card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--upb-brillo-interno), 0 12px 28px rgba(5, 9, 20, .45) !important;
+  }
+
+  .list-group-item-action:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 22px rgba(5, 9, 20, .4);
+  }
+}
+
+/* Listas (cola de moderacion) con el mismo vidrio. */
+.list-group {
+  --bs-list-group-bg: rgba(28, 37, 65, .55);
+  --bs-list-group-border-color: var(--upb-vidrio-borde);
+  --bs-list-group-action-hover-bg: rgba(58, 80, 107, .45);
+  --bs-list-group-action-active-bg: rgba(58, 80, 107, .6);
+  --bs-list-group-color: var(--upb-texto);
+  --bs-list-group-action-color: var(--upb-texto);
+  --bs-list-group-action-hover-color: var(--upb-texto);
+  --bs-list-group-border-radius: 16px;
+}
+
+/* ---------- 5. Botones ---------- */
+/* Principal: naranja solido, siempre con texto noche (4,9:1). */
+.btn-primary {
+  --bs-btn-color: var(--upb-noche);
+  --bs-btn-bg: var(--upb-naranja);
+  --bs-btn-border-color: var(--upb-naranja);
+  --bs-btn-hover-color: var(--upb-noche);
+  --bs-btn-hover-bg: #E8870F;
+  --bs-btn-hover-border-color: #E8870F;
+  --bs-btn-active-color: var(--upb-noche);
+  --bs-btn-active-bg: #C26A05;
+  --bs-btn-active-border-color: #C26A05;
+  --bs-btn-disabled-color: var(--upb-noche);
+  --bs-btn-disabled-bg: var(--upb-naranja);
+  --bs-btn-disabled-border-color: var(--upb-naranja);
+  --bs-btn-focus-shadow-rgb: 91, 192, 222;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgba(217, 119, 6, .25);
+}
+
+/* Secundarios neumorficos. El texto no va en naranja (4,0:1 sobre marino). */
+.btn-outline-primary,
+.btn-outline-secondary,
+.btn-outline-light,
+.btn-outline-danger,
+.btn-outline-success,
+.btn-light,
+.btn-secondary {
+  --bs-btn-color: var(--upb-texto);
+  --bs-btn-bg: var(--upb-marino);
+  --bs-btn-border-color: rgba(58, 80, 107, .6);
+  --bs-btn-hover-color: var(--upb-texto);
+  --bs-btn-hover-bg: #222D4D;
+  --bs-btn-hover-border-color: var(--upb-acero);
+  --bs-btn-active-color: var(--upb-celeste);
+  --bs-btn-active-bg: var(--upb-marino);
+  --bs-btn-active-border-color: var(--upb-celeste);
+  --bs-btn-disabled-color: var(--upb-texto-suave);
+  --bs-btn-disabled-bg: var(--upb-marino);
+  --bs-btn-disabled-border-color: rgba(58, 80, 107, .6);
+  --bs-btn-focus-shadow-rgb: 91, 192, 222;
+  --bs-btn-border-radius: 12px;
+  --bs-btn-border-radius-sm: 12px;
+  --bs-btn-border-radius-lg: 12px;
+  box-shadow: var(--upb-sombra-neu);
+}
+
+/* Danger y success conservan su color semantico en el texto. */
+.btn-outline-danger {
+  --bs-btn-color: var(--upb-error);
+  --bs-btn-hover-color: var(--upb-error);
+}
+
+.btn-outline-success {
+  --bs-btn-color: var(--upb-exito);
+  --bs-btn-hover-color: var(--upb-exito);
+}
+
+.btn-outline-primary:active,
+.btn-outline-primary.active,
+.btn-outline-primary[aria-current="page"],
+.btn-outline-secondary:active,
+.btn-outline-secondary.active,
+.btn-outline-secondary[aria-current="page"],
+.btn-outline-light:active,
+.btn-outline-light.active,
+.btn-outline-light[aria-current="page"],
+.btn-outline-danger:active,
+.btn-outline-danger.active,
+.btn-outline-success:active,
+.btn-outline-success.active,
+.btn-light:active,
+.btn-light.active,
+.btn-light[aria-current="page"],
+.btn-secondary:active,
+.btn-secondary.active,
+.btn-secondary[aria-current="page"] {
+  color: var(--upb-celeste);
+  border-color: var(--upb-celeste);
+  box-shadow: var(--upb-sombra-neu-inset);
+}
+
+/* ---------- 6. Campos de formulario ---------- */
+.form-control,
+.form-select {
+  background-color: var(--upb-marino);
+  border-color: var(--upb-acero);
+  color: var(--upb-texto);
+}
+
+.form-control:focus,
+.form-select:focus {
+  background-color: var(--upb-marino);
+  border-color: var(--upb-celeste);
+  color: var(--upb-texto);
+}
+
+.form-check-input {
+  background-color: var(--upb-marino);
+  border-color: var(--upb-acero);
+}
+
+.form-check-input:checked {
+  background-color: var(--upb-celeste);
+  border-color: var(--upb-celeste);
+}
+
+/* ---------- 7. Paginacion ---------- */
+.pagination {
+  --bs-pagination-color: var(--upb-celeste);
+  --bs-pagination-bg: var(--upb-marino);
+  --bs-pagination-border-color: var(--upb-acero);
+  --bs-pagination-hover-color: var(--upb-texto);
+  --bs-pagination-hover-bg: #222D4D;
+  --bs-pagination-hover-border-color: var(--upb-acero);
+  --bs-pagination-focus-color: var(--upb-texto);
+  --bs-pagination-focus-bg: #222D4D;
+  --bs-pagination-active-color: var(--upb-noche);
+  --bs-pagination-active-bg: var(--upb-naranja);
+  --bs-pagination-active-border-color: var(--upb-naranja);
+  --bs-pagination-disabled-color: var(--upb-texto-suave);
+  --bs-pagination-disabled-bg: var(--upb-marino);
+  --bs-pagination-disabled-border-color: var(--upb-acero);
+}
+
+/* ---------- 8. Etiquetas ---------- */
+/* Naranja siempre con texto noche: categoria del detalle y avatar (usuarios/_avatar.html). */
+.text-bg-primary,
+.bg-primary.text-white {
+  color: var(--upb-noche) !important;
+}
+
+/* Estados: En revision = arena, Rechazado = error, Vendido = acero.
+   success se mantiene verde (--upb-exito); "Activo" pasa a celeste en la fase 3. */
+.text-bg-warning {
+  color: var(--upb-noche) !important;
+  background-color: var(--upb-arena) !important;
+}
+
+.text-bg-danger {
+  color: var(--upb-noche) !important;
+  background-color: var(--upb-error) !important;
+}
+
+.text-bg-success {
+  color: var(--upb-noche) !important;
+  background-color: var(--upb-exito) !important;
+}
+
+.text-bg-secondary {
+  color: var(--upb-texto) !important;
+  background-color: var(--upb-acero) !important;
+}
+
+/* bg-light no cambia con el modo oscuro de Bootstrap; sin esto el texto suave no se lee. */
+.bg-light {
+  background-color: var(--upb-marino) !important;
+}
+
+/* ---------- 9. Navbar de vidrio ---------- */
+.upb-navbar {
+  background-color: rgba(11, 19, 43, .7);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+  border-bottom: 1px solid var(--upb-vidrio-borde);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .upb-navbar {
+    background-color: var(--upb-noche);
+  }
+}
+
+.upb-navbar .navbar-brand {
+  color: var(--upb-texto);
+  letter-spacing: .01em;
+}
+
+.upb-navbar .navbar-brand:hover,
+.upb-navbar .navbar-brand:focus {
+  color: var(--upb-texto);
+  opacity: 1;
+}
+
+.upb-logo-buy {
+  color: var(--upb-naranja);
+}
+
+.upb-navbar .nav-link,
+.upb-navbar .navbar-text {
+  color: var(--upb-texto);
+}
+
+.upb-navbar .nav-link:hover,
+.upb-navbar .nav-link:focus,
+.upb-navbar .nav-link.active,
+.upb-navbar .nav-link[aria-current="page"] {
+  color: var(--upb-celeste);
+}
+
+.upb-navbar .navbar-text {
+  color: var(--upb-texto-suave);
+}
+
+.upb-navbar .navbar-toggler {
+  border-color: var(--upb-acero);
+}
+
+/* ---------- 10. Footer ---------- */
+.upb-footer {
+  background-color: rgba(11, 19, 43, .6);
+  border-top: 1px solid var(--upb-vidrio-borde);
+  color: var(--upb-texto-suave);
+}
+
+/* ---------- 11. Alertas de vidrio con barra del color del tipo ---------- */
+.alert {
+  --upb-alerta-barra: var(--upb-acero);
+  --bs-alert-bg: rgba(28, 37, 65, .75);
+  --bs-alert-color: var(--upb-texto);
+  --bs-alert-border-color: var(--upb-vidrio-borde);
+  --bs-alert-link-color: var(--upb-celeste);
+  border-left: 4px solid var(--upb-alerta-barra);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+}
+
+.alert-danger { --upb-alerta-barra: var(--upb-error); }
+.alert-success { --upb-alerta-barra: var(--upb-exito); }
+.alert-info { --upb-alerta-barra: var(--upb-celeste); }
+.alert-warning { --upb-alerta-barra: var(--upb-arena); }
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .alert {
+    --bs-alert-bg: var(--upb-marino);
+  }
+}
+
+/* ---------- 12. Foco visible ---------- */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible,
+.btn:focus-visible,
+.page-link:focus-visible,
+.nav-link:focus-visible,
+.navbar-brand:focus-visible,
+.navbar-toggler:focus-visible,
+.btn-close:focus-visible,
+.list-group-item-action:focus-visible {
+  outline: 2px solid var(--upb-celeste);
+  outline-offset: 2px;
+}
+
+/* ---------- 13. Reducir movimiento ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  article.card:hover,
+  .list-group-item-action:hover {
+    transform: none;
+  }
+}

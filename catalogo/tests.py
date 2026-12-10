@@ -39,11 +39,38 @@ class PlantillaBaseTests(TestCase):
 
     def test_mantiene_idioma_viewport_y_bootstrap(self):
         respuesta = self.client.get(reverse("catalogo:lista"))
-        self.assertContains(respuesta, '<html lang="es">')
+        self.assertContains(respuesta, '<html lang="es" data-bs-theme="dark">')
         self.assertContains(respuesta, 'name="viewport"')
         self.assertContains(respuesta, "bootstrap@5.3.3/dist/css/bootstrap.min.css")
         self.assertContains(respuesta, "bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js")
         self.assertContains(respuesta, "css/upbuy.css")
+
+    def test_carga_el_tema_despues_de_upbuy_css(self):
+        """UP-50 · tema.css va despues de Bootstrap y de upbuy.css para poder pisarlos."""
+        html = self.client.get(reverse("catalogo:lista")).content.decode()
+        self.assertIn("css/tema.css", html)
+        self.assertLess(html.index("bootstrap.min.css"), html.index("css/upbuy.css"))
+        self.assertLess(html.index("css/upbuy.css"), html.index("css/tema.css"))
+
+    def test_carga_el_fondo_animado(self):
+        """UP-50 · tema.js (fondo con canvas) se carga con defer, despues de Bootstrap."""
+        html = self.client.get(reverse("catalogo:lista")).content.decode()
+        self.assertIn('js/tema.js" defer></script>', html)
+        self.assertLess(html.index("bootstrap.bundle.min.js"), html.index("js/tema.js"))
+
+    def test_navbar_publicar_es_el_boton_principal(self):
+        """UP-50 · Publicar y Crear cuenta usan el boton principal (naranja) y el logo marca Buy."""
+        anonimo = self.client.get(reverse("catalogo:lista"))
+        self.assertContains(anonimo, 'UP<span class="upb-logo-buy">Buy</span>', html=False)
+        self.assertContains(
+            anonimo, f'class="btn btn-primary btn-sm fw-semibold" href="{reverse("usuarios:registro")}"', html=False
+        )
+        usuario = get_user_model().objects.create_user(email="ana@upb.edu", password="clave-segura-123")
+        self.client.force_login(usuario)
+        conectado = self.client.get(reverse("catalogo:lista"))
+        self.assertContains(
+            conectado, f'class="btn btn-primary btn-sm fw-semibold" href="{reverse("anuncios:publicar")}"', html=False
+        )
 
 
 class CatalogoListaTests(TestCase):
