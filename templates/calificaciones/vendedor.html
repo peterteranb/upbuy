@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+
+{% block title %}Reseñas de {{ vendedor.get_full_name|default:"Usuario UPB" }} · UPBuy{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-md-8 col-lg-6">
+    <h1 class="h3 mb-3">Reseñas del vendedor</h1>
+
+    {% include "usuarios/_tarjeta_vendedor.html" with vendedor=vendedor %}
+    {% include "calificaciones/_resumen_vendedor.html" with vendedor=vendedor sin_enlace=True %}
+
+    {% for resena in resenas %}
+      <div class="card mb-2">
+        <div class="card-body">
+          <div class="d-flex flex-wrap justify-content-between gap-2 mb-1">
+            <span class="text-warning" aria-label="{{ resena.estrellas }} de 5 estrellas">{% for n in "12345" %}{% if forloop.counter <= resena.estrellas %}★{% else %}☆{% endif %}{% endfor %}</span>
+            <span class="small text-body-secondary">{{ resena.creado_en|date:"d/m/Y" }}</span>
+          </div>
+          {% if resena.comentario %}
+            <p class="mb-0 text-break">{{ resena.comentario }}</p>
+          {% endif %}
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

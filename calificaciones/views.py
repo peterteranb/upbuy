@@ -1,7 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
-
+from django.contrib.auth import get_user_model
 from anuncios.models import Anuncio
 
 from .forms import CalificacionForm
@@ -37,4 +37,13 @@ def calificar(request, pk):
     return render(request, "calificaciones/calificar.html", {
         "anuncio": anuncio,
         "form": form,
+    })
+
+
+# ---- UP-39 · HU-26 Ver las reseñas del vendedor ----
+def perfil_vendedor(request, pk):
+    vendedor = get_object_or_404(get_user_model(), pk=pk, is_active=True)
+    return render(request, "calificaciones/vendedor.html", {
+        "vendedor": vendedor,
+        "resenas": vendedor.calificaciones_recibidas.order_by("-creado_en", "-id"),
     })

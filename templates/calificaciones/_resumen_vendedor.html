@@ -1,1 +1,16 @@
-{# UP-39 · Promedio y cantidad de reseñas del vendedor. Recibe `vendedor`. Vacío hasta UP-39. #}
+{# UP-39 · Promedio y cantidad de reseñas del vendedor. Recibe `vendedor` y, opcional, `sin_enlace`. #}
+{% load calificaciones_extras %}
+{% promedio_estrellas vendedor as promedio %}
+{% with total=vendedor.calificaciones_recibidas.count %}
+<div class="d-flex flex-wrap align-items-center gap-2 my-3">
+  {% if total %}
+    <span class="fw-semibold text-warning">★ {{ promedio|floatformat:1 }}</span>
+    <span class="small text-body-secondary">· {{ total }} reseña{{ total|pluralize }}</span>
+    {% if not sin_enlace %}
+      <a href="{% url 'calificaciones:vendedor' vendedor.pk %}" class="small ms-auto">Ver reseñas</a>
+    {% endif %}
+  {% else %}
+    <span class="small text-body-secondary">Todavía no tiene calificaciones</span>
+  {% endif %}
+</div>
+{% endwith %}
