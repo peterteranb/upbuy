@@ -358,3 +358,191 @@ class MisConversacionesTests(TestCase):
 
 
 
+
+
+# ---- UP-37 · HU-24 Fotos y videos en el chat ----
+import os
+import shutil
+import tempfile
+from io import BytesIO
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
+from PIL import Image
+
+MEDIA_CHAT_PRUEBA = tempfile.mkdtemp()
+
+
+def foto(nombre="foto.png", formato="PNG"):
+    buffer = BytesIO()
+    Image.new("RGB", (20, 20), "red").save(buffer, format=formato)
+    tipo = "image/png" if formato == "PNG" else "image/jpeg"
+    return SimpleUploadedFile(nombre, buffer.getvalue(), content_type=tipo)
+
+
+def video(nombre="video.mp4", relleno=1000):
+    # Cabecera mínima de un MP4: tamaño de la caja + "ftyp" + marca.
+    contenido = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * relleno
+    return SimpleUploadedFile(nombre, contenido, content_type="video/mp4")
+
+
+@override_settings(MEDIA_ROOT=MEDIA_CHAT_PRUEBA)
+class AdjuntosChatTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        Usuario = get_user_model()
+        cls.vendedor = Usuario.objects.create_user(email="v37@upb.edu", password="clave-segura-123", first_name="Vale")
+        cls.comprador = Usuario.objects.create_user(email="c37@upb.edu", password="clave-segura-123", first_name="Cris")
+        cls.intruso = Usuario.objects.create_user(email="i37@upb.edu", password="clave-segura-123")
+        anuncio = Anuncio.objects.create(
+            vendedor=cls.vendedor, categoria=Categoria.objects.get(nombre="Libros"), titulo="Atlas de anatomía",
+            estado_producto=Anuncio.EstadoProducto.USADO, precio=Decimal("120.00"),
+            punto_entrega=Anuncio.PuntoEntrega.BIBLIOTECA, estado=Anuncio.Estado.ACTIVO,
+        )
+        cls.conversacion = Conversacion.objects.create(anuncio=anuncio, comprador=cls.comprador, vendedor=cls.vendedor)
+
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        shutil.rmtree(MEDIA_CHAT_PRUEBA, ignore_errors=True)
+
+    def setUp(self):
+        self.url = reverse("chat:conversacion", args=[self.conversacion.pk])
+        self.client.force_login(self.comprador)
+
+    def enviar(self, **datos):
+        return self.client.post(self.url, {"texto": "", **datos}, headers={"x-requested-with": "fetch"})
+
+    # Criterio 1
+    def test_adjuntar_una_foto(self):
+        respuesta = self.enviar(texto="Mira la portada", archivo=foto())
+        self.assertEqual(respuesta.status_code, 201)
+        mensaje = Mensaje.objects.get()
+        self.assertTrue(mensaje.archivo.name.startswith("chat/"))
+        self.assertEqual(mensaje.texto, "Mira la portada")
+        datos = respuesta.json()["mensaje"]
+        self.assertEqual(datos["tipo"], "foto")
+        self.assertEqual(datos["archivo"], reverse("chat:archivo", args=[mensaje.pk]))
+
+    def test_adjuntar_un_video_sin_texto(self):
+        respuesta = self.enviar(archivo=video())
+        self.assertEqual(respuesta.status_code, 201)
+        self.assertEqual(respuesta.json()["mensaje"]["tipo"], "video")
+        self.assertEqual(Mensaje.objects.get().texto, "")
+
+    def test_foto_jpg_tambien_se_acepta(self):
+        respuesta = self.enviar(archivo=foto("foto.jpg", "JPEG"))
+        self.assertEqual(respuesta.status_code, 201)
+
+    def test_sin_texto_ni_archivo_da_error(self):
+        respuesta = self.enviar()
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertEqual(respuesta.json()["error"], "Escribe un mensaje antes de enviarlo.")
+
+    # Criterio 2
+    def test_en_la_conversacion_foto_en_miniatura_y_video_con_reproductor(self):
+        self.enviar(archivo=foto())
+        self.enviar(archivo=video())
+        foto_msj, video_msj = Mensaje.objects.order_by("id")
+        respuesta = self.client.get(self.url)
+        self.assertContains(respuesta, f'src="{reverse("chat:archivo", args=[foto_msj.pk])}" alt="Foto enviada" class="chat-foto"')
+        self.assertContains(respuesta, f'<video src="{reverse("chat:archivo", args=[video_msj.pk])}" class="chat-video" controls')
+
+    def test_los_mensajes_nuevos_por_fetch_traen_el_adjunto(self):
+        self.enviar(archivo=foto())
+        self.client.force_login(self.vendedor)
+        datos = self.client.get(reverse("chat:mensajes", args=[self.conversacion.pk])).json()["mensajes"]
+        self.assertEqual(datos[0]["tipo"], "foto")
+        self.assertFalse(datos[0]["mio"])
+
+    # Criterio 3 y 4
+    def test_foto_de_mas_de_5_mb_se_rechaza(self):
+        buffer = BytesIO()
+        Image.frombytes("RGB", (1500, 1500), os.urandom(1500 * 1500 * 3)).save(buffer, format="PNG")
+        pesada = SimpleUploadedFile("pesada.png", buffer.getvalue(), content_type="image/png")
+        self.assertGreater(pesada.size, 5 * 1024 * 1024)
+        respuesta = self.enviar(archivo=pesada)
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertEqual(respuesta.json()["error"], "La foto pesa más de 5 MB. Elige una más liviana.")
+        self.assertFalse(Mensaje.objects.exists())
+
+    def test_video_de_mas_de_20_mb_se_rechaza(self):
+        respuesta = self.enviar(archivo=video(relleno=20 * 1024 * 1024))
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertEqual(respuesta.json()["error"], "El video pesa más de 20 MB. Elige uno más corto.")
+        self.assertFalse(Mensaje.objects.exists())
+
+    def test_otros_formatos_se_rechazan(self):
+        casos = [
+            SimpleUploadedFile("animacion.gif", b"GIF89a....", content_type="image/gif"),
+            SimpleUploadedFile("tarea.pdf", b"%PDF-1.4", content_type="application/pdf"),
+            SimpleUploadedFile("clip.mov", b"\x00\x00\x00\x18ftypqt  ", content_type="video/quicktime"),
+        ]
+        for archivo in casos:
+            with self.subTest(archivo=archivo.name):
+                respuesta = self.enviar(archivo=archivo)
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertEqual(respuesta.json()["error"], "Solo se aceptan fotos JPG o PNG y videos MP4.")
+        self.assertFalse(Mensaje.objects.exists())
+
+    def test_archivo_disfrazado_se_rechaza(self):
+        for archivo in [
+            SimpleUploadedFile("falsa.png", b"esto no es una imagen", content_type="image/png"),
+            SimpleUploadedFile("falso.mp4", b"esto no es un video", content_type="video/mp4"),
+        ]:
+            with self.subTest(archivo=archivo.name):
+                respuesta = self.enviar(archivo=archivo)
+                self.assertEqual(respuesta.json()["error"], "Solo se aceptan fotos JPG o PNG y videos MP4.")
+        self.assertFalse(Mensaje.objects.exists())
+
+    def test_sin_fetch_el_error_se_ve_en_la_pagina(self):
+        archivo = SimpleUploadedFile("tarea.pdf", b"%PDF-1.4", content_type="application/pdf")
+        respuesta = self.client.post(self.url, {"texto": "", "archivo": archivo})
+        self.assertContains(respuesta, "Solo se aceptan fotos JPG o PNG y videos MP4.")
+
+    # Criterio 5
+    def test_los_participantes_pueden_ver_el_archivo(self):
+        self.enviar(archivo=foto())
+        url = reverse("chat:archivo", args=[Mensaje.objects.get().pk])
+        for usuario in (self.comprador, self.vendedor):
+            with self.subTest(usuario=usuario.email):
+                self.client.force_login(usuario)
+                respuesta = self.client.get(url)
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertTrue(b"".join(respuesta.streaming_content).startswith(b"\x89PNG"))
+                respuesta.close()
+
+    def test_otra_persona_no_puede_ver_el_archivo(self):
+        self.enviar(archivo=foto())
+        url = reverse("chat:archivo", args=[Mensaje.objects.get().pk])
+        self.client.force_login(self.intruso)
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_anonimo_no_puede_ver_el_archivo(self):
+        self.enviar(archivo=foto())
+        url = reverse("chat:archivo", args=[Mensaje.objects.get().pk])
+        self.client.logout()
+        respuesta = self.client.get(url)
+        self.assertRedirects(respuesta, f"{reverse('usuarios:login')}?next={url}")
+
+    def test_mensaje_sin_archivo_da_404(self):
+        mensaje = Mensaje.objects.create(conversacion=self.conversacion, autor=self.comprador, texto="Hola")
+        self.assertEqual(self.client.get(reverse("chat:archivo", args=[mensaje.pk])).status_code, 404)
+
+    def test_mis_conversaciones_muestra_archivo_adjunto(self):
+        self.enviar(archivo=foto())
+        self.assertContains(self.client.get(reverse("chat:lista")), "Tú: Archivo adjunto")
+
+    def test_video_se_entrega_por_partes_para_safari(self):
+        self.enviar(archivo=video(relleno=100))
+        url = reverse("chat:archivo", args=[Mensaje.objects.get().pk])
+        respuesta = self.client.get(url, headers={"Range": "bytes=0-3"})
+        self.assertEqual(respuesta.status_code, 206)
+        self.assertEqual(respuesta.content, b"\x00\x00\x00\x18")
+        self.assertEqual(respuesta["Content-Range"], "bytes 0-3/112")
+        self.assertEqual(respuesta["Content-Type"], "video/mp4")
+
+        completo = self.client.get(url)
+        self.assertEqual(completo.status_code, 200)
+        self.assertEqual(completo["Accept-Ranges"], "bytes")
+        completo.close()
