@@ -510,7 +510,6 @@ class AdjuntosChatTests(TestCase):
                 respuesta = self.client.get(url)
                 self.assertEqual(respuesta.status_code, 200)
                 self.assertTrue(b"".join(respuesta.streaming_content).startswith(b"\x89PNG"))
-                respuesta.close()
 
     def test_otra_persona_no_puede_ver_el_archivo(self):
         self.enviar(archivo=foto())
@@ -545,4 +544,4 @@ class AdjuntosChatTests(TestCase):
         completo = self.client.get(url)
         self.assertEqual(completo.status_code, 200)
         self.assertEqual(completo["Accept-Ranges"], "bytes")
-        completo.close()
+        b"".join(completo.streaming_content)
