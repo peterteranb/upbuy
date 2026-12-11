@@ -9,4 +9,5 @@ urlpatterns = [
     path("anuncio/<int:pk>/", views.iniciar, name="iniciar"),
     path("<int:pk>/", views.conversacion, name="conversacion"),
     path("<int:pk>/mensajes/", views.mensajes, name="mensajes"),
+    path("mensaje/<int:pk>/archivo/", views.archivo, name="archivo"),
 ]

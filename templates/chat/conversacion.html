@@ -36,7 +36,16 @@
        data-ultimo="{{ mensajes_chat.last.id|default:0|unlocalize }}">
     {% for m in mensajes_chat %}
       <div class="chat-msg {% if m.autor_id == user.pk %}chat-mio{% endif %}" data-id="{{ m.id }}">
-        <div class="chat-burbuja">{{ m.texto|linebreaksbr }}</div>
+        {% if m.tipo_adjunto == "foto" %}
+          <a href="{% url 'chat:archivo' m.pk %}" target="_blank" rel="noopener" class="chat-adjunto">
+            <img src="{% url 'chat:archivo' m.pk %}" alt="Foto enviada" class="chat-foto" loading="lazy">
+          </a>
+        {% elif m.tipo_adjunto == "video" %}
+          <div class="chat-adjunto">
+            <video src="{% url 'chat:archivo' m.pk %}" class="chat-video" controls preload="metadata"></video>
+          </div>
+        {% endif %}
+        {% if m.texto %}<div class="chat-burbuja">{{ m.texto|linebreaksbr }}</div>{% endif %}
         <div class="chat-hora">{{ m.enviado_en|date:"d/m H:i" }}</div>
       </div>
     {% empty %}
@@ -46,13 +55,19 @@
     {% endfor %}
   </div>
 
-  <form id="form-chat" method="post" class="d-flex gap-2 align-items-end" novalidate>
+  <form id="form-chat" method="post" enctype="multipart/form-data" novalidate>
     {% csrf_token %}
-    <div class="flex-grow-1">
-      {{ form.texto }}
-      <div id="chat-error" class="invalid-feedback d-block">{{ form.texto.errors|first|default:"" }}</div>
+    <div class="d-flex gap-2 align-items-end">
+      {# UP-37: botón para adjuntar una foto o un video. El input real está oculto. #}
+      <label for="{{ form.archivo.id_for_label }}" class="btn btn-outline-secondary flex-shrink-0"
+             title="Adjuntar foto o video" aria-label="Adjuntar foto o video">📎</label>
+      {{ form.archivo }}
+      <div class="flex-grow-1" style="min-width: 0;">{{ form.texto }}</div>
+      <button type="submit" class="btn btn-primary flex-shrink-0">Enviar</button>
     </div>
-    <button type="submit" class="btn btn-primary">Enviar</button>
+    <div id="chat-adjunto-nombre" class="small text-body-secondary mt-1 text-truncate"></div>
+    <div id="chat-error" class="invalid-feedback d-block">{% for errores in form.errors.values %}{% if forloop.first %}{{ errores|first }}{% endif %}{% endfor %}</div>
+    <div class="form-text">Fotos JPG o PNG de hasta 5 MB y videos MP4 de hasta 20 MB.</div>
   </form>
 </div>
 {% endblock %}
@@ -66,6 +81,11 @@
                   text-align: left; word-break: break-word; }
   .chat-mio .chat-burbuja { background: var(--bs-primary); color: #fff; border-color: var(--bs-primary); }
   .chat-hora { font-size: .7rem; color: var(--bs-secondary-color); margin-top: .1rem; }
+  /* UP-37: miniaturas de fotos y reproductor de video dentro del chat. */
+  .chat-adjunto { display: block; margin-bottom: .25rem; }
+  .chat-foto { max-width: 220px; max-height: 220px; width: auto; height: auto;
+               border-radius: .75rem; object-fit: cover; border: 1px solid var(--bs-border-color); }
+  .chat-video { max-width: 100%; width: 260px; border-radius: .75rem; background: #000; }
 </style>
 {% endblock %}
 
@@ -75,7 +95,10 @@
   const caja = document.getElementById("mensajes");
   const form = document.getElementById("form-chat");
   const texto = form.querySelector("textarea");
+  const adjunto = form.querySelector("input[type=file]");
+  const nombreAdjunto = document.getElementById("chat-adjunto-nombre");
   const error = document.getElementById("chat-error");
+  const MAXIMOS = { foto: 5 * 1024 * 1024, video: 20 * 1024 * 1024 };
   let ultimo = parseInt(caja.dataset.ultimo, 10) || 0;
 
   function bajar() { caja.scrollTop = caja.scrollHeight; }
@@ -88,13 +111,35 @@
     const div = document.createElement("div");
     div.className = "chat-msg" + (m.mio ? " chat-mio" : "");
     div.dataset.id = m.id;
-    const burbuja = document.createElement("div");
-    burbuja.className = "chat-burbuja";
-    burbuja.textContent = m.texto;          // textContent: nunca se interpreta HTML
+    // UP-37: foto en miniatura (abre en grande) o video con reproductor.
+    if (m.tipo === "foto") {
+      const enlace = document.createElement("a");
+      enlace.href = m.archivo; enlace.target = "_blank"; enlace.rel = "noopener";
+      enlace.className = "chat-adjunto";
+      const img = document.createElement("img");
+      img.src = m.archivo; img.alt = "Foto enviada"; img.className = "chat-foto";
+      img.addEventListener("load", bajar);
+      enlace.append(img);
+      div.append(enlace);
+    } else if (m.tipo === "video") {
+      const caja_video = document.createElement("div");
+      caja_video.className = "chat-adjunto";
+      const video = document.createElement("video");
+      video.src = m.archivo; video.controls = true; video.preload = "metadata";
+      video.className = "chat-video";
+      caja_video.append(video);
+      div.append(caja_video);
+    }
+    if (m.texto) {
+      const burbuja = document.createElement("div");
+      burbuja.className = "chat-burbuja";
+      burbuja.textContent = m.texto;          // textContent: nunca se interpreta HTML
+      div.append(burbuja);
+    }
     const hora = document.createElement("div");
     hora.className = "chat-hora";
     hora.textContent = m.hora;
-    div.append(burbuja, hora);
+    div.append(hora);
     caja.append(div);
     bajar();
   }
@@ -111,13 +156,50 @@
   form.addEventListener("submit", async function (ev) {
     ev.preventDefault();
     error.textContent = "";
-    if (!texto.value.trim()) { error.textContent = "Escribe un mensaje antes de enviarlo."; return; }
-    const r = await fetch(window.location.href, {
-      method: "POST", body: new FormData(form), headers: { "x-requested-with": "fetch" },
-    });
-    const datos = await r.json();
-    if (r.ok) { agregar(datos.mensaje); texto.value = ""; texto.focus(); }
-    else { error.textContent = datos.error; }
+    const archivo = adjunto.files[0];
+    if (!texto.value.trim() && !archivo) { error.textContent = "Escribe un mensaje antes de enviarlo."; return; }
+    if (archivo && !revisarAdjunto(archivo)) return;
+    const boton = form.querySelector("button[type=submit]");
+    boton.disabled = true;
+    try {
+      const r = await fetch(window.location.href, {
+        method: "POST", body: new FormData(form), headers: { "x-requested-with": "fetch" },
+      });
+      const datos = await r.json();
+      if (r.ok) { agregar(datos.mensaje); texto.value = ""; limpiarAdjunto(); texto.focus(); }
+      else { error.textContent = datos.error; }
+    } catch (e) {
+      error.textContent = "No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.";
+    } finally {
+      boton.disabled = false;
+    }
+  });
+
+  // UP-37: se avisa antes de subir si el archivo no sirve (el servidor lo vuelve a revisar).
+  function tipoDe(archivo) {
+    const nombre = archivo.name.toLowerCase();
+    if (/\.(jpe?g|png)$/.test(nombre)) return "foto";
+    if (/\.mp4$/.test(nombre)) return "video";
+    return "";
+  }
+  function revisarAdjunto(archivo) {
+    const tipo = tipoDe(archivo);
+    if (!tipo) { error.textContent = "Solo se aceptan fotos JPG o PNG y videos MP4."; return false; }
+    if (archivo.size > MAXIMOS[tipo]) {
+      error.textContent = tipo === "foto"
+        ? "La foto pesa más de 5 MB. Elige una más liviana."
+        : "El video pesa más de 20 MB. Elige uno más corto.";
+      return false;
+    }
+    return true;
+  }
+  function limpiarAdjunto() { adjunto.value = ""; nombreAdjunto.textContent = ""; }
+  adjunto.addEventListener("change", function () {
+    error.textContent = "";
+    const archivo = adjunto.files[0];
+    if (!archivo) { nombreAdjunto.textContent = ""; return; }
+    if (!revisarAdjunto(archivo)) { limpiarAdjunto(); return; }
+    nombreAdjunto.textContent = "Adjunto: " + archivo.name;
   });
 
   // Enter envía; Shift+Enter hace salto de línea.
