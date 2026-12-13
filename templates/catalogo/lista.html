@@ -3,7 +3,23 @@
 {% block title %}{% if categoria_actual %}{{ categoria_actual.nombre }} · {% endif %}Anuncios recientes · UPBuy{% endblock %}
 
 {% block content %}
-<h1 class="h3 mb-3">Anuncios recientes</h1>
+{# UP-50 · Hero con parallax: las capas se mueven solo desde 992 px y sin «reducir movimiento» (tema.js). #}
+<section class="upb-hero mb-3">
+  <div class="upb-hero-capas" aria-hidden="true">
+    <span class="upb-hero-capa upb-hero-capa-celeste" data-upb-parallax="0.3"></span>
+    <span class="upb-hero-capa upb-hero-capa-acero" data-upb-parallax="0.2"></span>
+    <span class="upb-hero-capa upb-hero-capa-naranja" data-upb-parallax="0.1"></span>
+  </div>
+  <div class="upb-hero-texto">
+    <h1 class="h3 mb-3">Anuncios recientes</h1>
+    <p class="upb-hero-bajada">Compra y vende dentro de la comunidad UPB.</p>
+    {% if user.is_authenticated %}
+      <a href="{% url 'anuncios:publicar' %}" class="btn btn-primary">Publicar</a>
+    {% else %}
+      <a href="{% url 'usuarios:registro' %}" class="btn btn-primary">Crear cuenta</a>
+    {% endif %}
+  </div>
+</section>
 
 {# UP-26 · Búsqueda: conserva la categoría y los filtros (UP-27). #}
 <form method="get" action="{% url 'catalogo:lista' %}" role="search" class="mb-3">
@@ -16,14 +32,15 @@
 </form>
 
 {# Categorías: en el celular se desplazan horizontalmente en vez de saltar de línea. Conservan búsqueda y filtros. #}
+{# UP-50 · Chips neumórficos: la activa va hundida y en celeste por su aria-current (tema.css). #}
 <nav aria-label="Categorías" class="mb-3">
-  <div class="d-flex flex-nowrap gap-2 overflow-x-auto pb-2">
+  <div class="d-flex flex-nowrap gap-2 overflow-x-auto upb-chips">
     <a href="{% url 'catalogo:lista' %}{% if parametros_sin_categoria %}?{{ parametros_sin_categoria }}{% endif %}"
-       class="btn btn-sm text-nowrap {% if not categoria_actual %}btn-primary{% else %}btn-outline-primary{% endif %}"
+       class="btn btn-sm btn-outline-primary text-nowrap upb-chip"
        {% if not categoria_actual %}aria-current="page"{% endif %}>Todas</a>
     {% for categoria in categorias %}
       <a href="{% url 'catalogo:lista' %}?categoria={{ categoria.slug }}{% if parametros_sin_categoria %}&amp;{{ parametros_sin_categoria }}{% endif %}"
-         class="btn btn-sm text-nowrap {% if categoria == categoria_actual %}btn-primary{% else %}btn-outline-primary{% endif %}"
+         class="btn btn-sm btn-outline-primary text-nowrap upb-chip"
          {% if categoria == categoria_actual %}aria-current="page"{% endif %}>{{ categoria.nombre }}</a>
     {% endfor %}
   </div>
@@ -50,7 +67,7 @@
       Filtros{% if filtros_panel %} ({{ filtros_panel }}){% endif %}
     </button>
     <div class="collapse d-lg-block{% if filtros_form.errors %} show{% endif %}" id="panel-filtros">
-      <form method="get" action="{% url 'catalogo:lista' %}" class="card card-body mt-3 mt-lg-0" novalidate>
+      <form method="get" action="{% url 'catalogo:lista' %}" class="card card-body mt-3 mt-lg-0 upb-filtros" novalidate>
         {% if categoria_actual %}<input type="hidden" name="categoria" value="{{ categoria_actual.slug }}">{% endif %}
         {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
         <h2 class="h6 d-none d-lg-block">Filtros</h2>
