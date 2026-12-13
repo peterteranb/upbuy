@@ -631,3 +631,39 @@ class VistaPreviaAdjuntoTests(TestCase):
 
     def test_sin_mensajes_el_ultimo_es_cero(self):
         self.assertIn('data-ultimo="0"', self.html)
+
+
+class ChatSaltosDeLineaTests(TestCase):
+    """UP-51 · Bug: se perdian los saltos de linea y el chat podia repetir mensajes."""
+
+    @classmethod
+    def setUpTestData(cls):
+        Usuario = get_user_model()
+        cls.vendedor = Usuario.objects.create_user(email="ana51@upb.edu", password="clave-segura-123", first_name="Ana")
+        cls.comprador = Usuario.objects.create_user(email="diego51@upb.edu", password="clave-segura-123", first_name="Diego")
+        anuncio = Anuncio.objects.create(
+            vendedor=cls.vendedor,
+            categoria=Categoria.objects.get(nombre="Libros"),
+            titulo="Física de Serway",
+            estado_producto=Anuncio.EstadoProducto.USADO,
+            precio=Decimal("120.00"),
+            punto_entrega=Anuncio.PuntoEntrega.BIBLIOTECA,
+            estado=Anuncio.Estado.ACTIVO,
+        )
+        cls.conversacion = Conversacion.objects.create(anuncio=anuncio, comprador=cls.comprador, vendedor=cls.vendedor)
+
+    def abrir(self):
+        self.client.force_login(self.comprador)
+        return self.client.get(reverse("chat:conversacion", args=[self.conversacion.pk]))
+
+    def test_la_consulta_con_el_ultimo_id_no_devuelve_repetidos(self):
+        ultimo = Mensaje.objects.create(conversacion=self.conversacion, autor=self.vendedor, texto="Hola")
+        self.abrir()
+        url = reverse("chat:mensajes", args=[self.conversacion.pk])
+        self.assertEqual(self.client.get(url, {"despues": ultimo.id}).json()["mensajes"], [])
+
+    def test_los_saltos_de_linea_se_conservan(self):
+        Mensaje.objects.create(conversacion=self.conversacion, autor=self.vendedor, texto="Primera línea\nSegunda línea")
+        respuesta = self.abrir()
+        self.assertContains(respuesta, "Primera línea\nSegunda línea")
+        self.assertContains(respuesta, "white-space: pre-wrap")
