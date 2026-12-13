@@ -149,3 +149,37 @@ class ResenasVendedorTests(TestCase):
         self.otro_vendedor.is_active = False
         self.otro_vendedor.save()
         self.assertEqual(self.client.get(self.url_perfil(self.otro_vendedor)).status_code, 404)
+
+
+    # --- UP-56: cada reseña muestra qué producto se compró ---
+
+    def test_cada_resena_muestra_el_producto_comprado(self):
+        calculadora = self.crear_anuncio(
+            titulo="Calculadora Casio fx-991LA CW", estado=Anuncio.Estado.VENDIDO, comprador=self.comprador
+        )
+        Calificacion.objects.create(
+            anuncio=calculadora, comprador=self.comprador, vendedor=self.vendedor, estrellas=4
+        )
+        self.calificar(5)
+
+        respuesta = self.client.get(self.url_perfil())
+
+        self.assertContains(respuesta, "Compró: Calculadora Casio fx-991LA CW")
+        self.assertContains(respuesta, "Compró: Libro de cálculo")
+
+    def test_la_resena_no_muestra_quien_califico(self):
+        self.comprador.first_name = "Diego"
+        self.comprador.last_name = "Rojas"
+        self.comprador.save()
+        self.calificar(5, "Muy puntual")
+
+        respuesta = self.client.get(self.url_perfil())
+
+        self.assertContains(respuesta, "Muy puntual")
+        self.assertNotContains(respuesta, "Diego")
+        self.assertNotContains(respuesta, "comprador@example.com")
+
+    def test_titulo_largo_del_producto_se_adapta_al_celular(self):
+        self.calificar(5)
+        respuesta = self.client.get(self.url_perfil())
+        self.assertContains(respuesta, 'class="small text-body-secondary mb-1 text-break"')
