@@ -45,5 +45,5 @@ def perfil_vendedor(request, pk):
     vendedor = get_object_or_404(get_user_model(), pk=pk, is_active=True)
     return render(request, "calificaciones/vendedor.html", {
         "vendedor": vendedor,
-        "resenas": vendedor.calificaciones_recibidas.order_by("-creado_en", "-id"),
+        "resenas": vendedor.calificaciones_recibidas.select_related("anuncio").order_by("-creado_en", "-id"),
     })
