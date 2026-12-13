@@ -30,6 +30,20 @@ DEBUG = config("DEBUG", default=False, cast=bool)
 
 ALLOWED_HOSTS = config("ALLOWED_HOSTS", default="127.0.0.1,localhost", cast=Csv())
 
+# UP-59 · Orígenes de confianza para los formularios por HTTPS (ej.: https://upbuy.onrender.com).
+# Vacío por defecto, igual que el valor de Django: en desarrollo no cambia nada.
+CSRF_TRUSTED_ORIGINS = config("CSRF_TRUSTED_ORIGINS", default="", cast=Csv())
+
+# UP-59 · En Render, la dirección pública llega en RENDER_EXTERNAL_HOSTNAME: se agrega sola
+# a ALLOWED_HOSTS y a CSRF_TRUSTED_ORIGINS. En la PC de cada uno esa variable no existe.
+RENDER_EXTERNAL_HOSTNAME = config("RENDER_EXTERNAL_HOSTNAME", default="")
+if RENDER_EXTERNAL_HOSTNAME:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+    CSRF_TRUSTED_ORIGINS.append(f"https://{RENDER_EXTERNAL_HOSTNAME}")
+
+# UP-59 · Modo servidor (Render). Apagado por defecto: el desarrollo local queda igual.
+PRODUCCION = config("PRODUCCION", default=False, cast=bool)
+
 
 # Application definition
 
@@ -61,6 +75,10 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
+if PRODUCCION:
+    # WhiteNoise sirve los archivos estáticos con gunicorn (va justo después de SecurityMiddleware).
+    MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
+
 ROOT_URLCONF = 'config.urls'
 
 TEMPLATES = [
@@ -90,7 +108,10 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASE_URL = config("DATABASE_URL", default="")
 
 if DATABASE_URL:
-    DATABASES = {"default": dj_database_url.parse(DATABASE_URL, conn_max_age=0)}
+    # UP-59 · En el servidor conviene reusar la conexión unos segundos (DB_CONN_MAX_AGE=60).
+    DATABASES = {"default": dj_database_url.parse(
+        DATABASE_URL, conn_max_age=config("DB_CONN_MAX_AGE", default=0, cast=int)
+    )}
 else:
     DATABASES = {
         "default": {
@@ -142,6 +163,22 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 # Archivos subidos por los usuarios (fotos de anuncios)
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+
+# UP-59 · Con DEBUG=False Django no sirve media/. En el servidor, SERVIR_MEDIA=True sirve solo
+# las fotos públicas (anuncios y perfiles), nunca los archivos del chat (config/urls.py).
+SERVIR_MEDIA = config("SERVIR_MEDIA", default=False, cast=bool)
+
+if PRODUCCION:
+    # Archivos estáticos comprimidos y con nombre versionado (collectstatic los prepara).
+    STORAGES = {
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+    }
+    # Render atiende el HTTPS y le pasa la petición a gunicorn por HTTP.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
