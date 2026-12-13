@@ -274,6 +274,7 @@ form.card {
 .btn-outline-light,
 .btn-outline-danger,
 .btn-outline-success,
+.btn-outline-warning,
 .btn-light,
 .btn-secondary {
   --bs-btn-color: var(--upb-texto);
@@ -324,7 +325,10 @@ form.card {
 .btn-light[aria-current="page"],
 .btn-secondary:active,
 .btn-secondary.active,
-.btn-secondary[aria-current="page"] {
+.btn-secondary[aria-current="page"],
+.btn-outline-warning:active,
+.btn-outline-warning.active,
+.btn-check:checked + .btn-outline-warning {
   color: var(--upb-celeste);
   border-color: var(--upb-celeste);
   box-shadow: var(--upb-sombra-neu-inset);
@@ -503,6 +507,141 @@ summary:focus-visible,
 .list-group-item-action:focus-visible {
   outline: 2px solid var(--upb-celeste);
   outline-offset: 2px;
+}
+
+/* ---------- 15. Pulido por pagina (UP-50, fase 3) ----------
+   Casi todo con clases y selectores sobre el marcado que ya existe, para no editar
+   plantillas con historias pendientes (chat/conversacion.html, anuncios/mis_anuncios.html,
+   partials/_navbar.html y las de registro y perfil). */
+
+/* Etiqueta de estado "Activo": celeste con texto noche (8,9:1), como dice la guia.
+   Clase propia: se pone en anuncios/mis_anuncios.html cuando se fusione UP-55
+   (cambiar text-bg-success por upb-etiqueta-activo en la etiqueta de "Activo"). */
+.badge.upb-etiqueta-activo,
+.upb-etiqueta-activo {
+  color: var(--upb-noche) !important;
+  background-color: var(--upb-celeste) !important;
+}
+
+/* Botones principales de confirmar (Aprobar en moderacion y Confirmar en marcar vendido):
+   la guia los pide como el principal, naranja con texto noche, no verdes. */
+.btn-success {
+  --bs-btn-color: var(--upb-noche);
+  --bs-btn-bg: var(--upb-naranja);
+  --bs-btn-border-color: var(--upb-naranja);
+  --bs-btn-hover-color: var(--upb-noche);
+  --bs-btn-hover-bg: #E8870F;
+  --bs-btn-hover-border-color: #E8870F;
+  --bs-btn-active-color: var(--upb-noche);
+  --bs-btn-active-bg: #C26A05;
+  --bs-btn-active-border-color: #C26A05;
+  --bs-btn-disabled-color: var(--upb-noche);
+  --bs-btn-disabled-bg: var(--upb-naranja);
+  --bs-btn-disabled-border-color: var(--upb-naranja);
+  --bs-btn-focus-shadow-rgb: 91, 192, 222;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgba(217, 119, 6, .25);
+}
+
+/* "Calificar" (btn-warning): arena con texto noche, como la etiqueta "En revision". */
+.btn-warning {
+  --bs-btn-color: var(--upb-noche);
+  --bs-btn-bg: var(--upb-arena);
+  --bs-btn-border-color: var(--upb-arena);
+  --bs-btn-hover-color: var(--upb-noche);
+  --bs-btn-hover-bg: #F8E3C8;
+  --bs-btn-hover-border-color: #F8E3C8;
+  --bs-btn-active-color: var(--upb-noche);
+  --bs-btn-active-bg: #E9C596;
+  --bs-btn-active-border-color: #E9C596;
+  --bs-btn-focus-shadow-rgb: 91, 192, 222;
+  font-weight: 600;
+}
+
+/* Las opciones de estrellas son radios ocultos (btn-check): el foco se ve en su etiqueta. */
+.btn-check:focus-visible + .btn {
+  outline: 2px solid var(--upb-celeste);
+  outline-offset: 2px;
+}
+
+/* Estrellas de las resenas y del promedio: arena, dentro de la paleta (11,6:1 sobre marino). */
+.text-warning {
+  color: var(--upb-arena) !important;
+}
+
+/* Detalle y revisar: precio grande en arena y datos con el rotulo en texto suave. */
+p.display-6.fw-bold {
+  color: var(--upb-arena);
+}
+
+main dl dt {
+  color: var(--upb-texto-suave);
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+main dl dd {
+  margin-bottom: .75rem;
+}
+
+/* Fotos del detalle y de revisar: vidrio con esquinas de 16 px. */
+.carousel.bg-body-secondary,
+main .rounded.bg-body-secondary {
+  background-color: rgba(28, 37, 65, .55) !important;
+  border: 1px solid var(--upb-vidrio-borde);
+  border-radius: 16px !important;
+}
+
+main .rounded.bg-secondary-subtle {
+  border-radius: 16px !important;
+}
+
+/* Flechas del carrusel: en modo oscuro Bootstrap las invierte y quedan negras sobre la foto.
+   Van blancas sobre un circulo noche, visibles sobre cualquier foto. */
+[data-bs-theme="dark"] .carousel .carousel-control-prev-icon,
+[data-bs-theme="dark"] .carousel .carousel-control-next-icon,
+.carousel-control-prev-icon,
+.carousel-control-next-icon {
+  filter: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background-color: rgba(11, 19, 43, .65);
+  background-size: 50% 50%;
+  box-shadow: 0 0 0 1px var(--upb-vidrio-borde);
+}
+
+.carousel-control-prev,
+.carousel-control-next {
+  opacity: .9;
+}
+
+/* Mis conversaciones y cola de moderacion: miniaturas con esquinas de 12 px. */
+.list-group-item .rounded.flex-shrink-0 {
+  border-radius: 12px !important;
+}
+
+/* Mis conversaciones: la fila con mensajes sin leer lleva una barra celeste a la izquierda. */
+.list-group-item-action.fw-semibold {
+  box-shadow: inset 3px 0 0 var(--upb-celeste);
+}
+
+/* Cola de moderacion: las lineas largas terminan en "..." en vez de cortarse. */
+.list-group-item .text-truncate > p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Filtros activos del catalogo ("Tecnologia x"): vidrio oscuro en vez de blanco. */
+.badge.text-bg-light {
+  color: var(--upb-texto) !important;
+  background-color: rgba(28, 37, 65, .75) !important;
+  border-color: rgba(91, 192, 222, .45) !important;
+}
+
+.badge.text-bg-light:hover {
+  border-color: var(--upb-celeste) !important;
 }
 
 /* ---------- 13. Reducir movimiento ---------- */
