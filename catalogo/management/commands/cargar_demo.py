@@ -1,5 +1,11 @@
-"""Carga datos de demostración: 3 usuarios verificados, 12 anuncios activos y 3 en revisión, con fotos,
-más un moderador (moderador@upb.edu, is_staff, que en el admin solo puede ver y atender denuncias).
+"""Carga datos de demostración: 3 usuarios verificados, 12 anuncios publicados (11 activos y 1 vendido)
+y 3 en revisión, con fotos, más un moderador (moderador@upb.edu, is_staff, que en el admin solo puede
+ver y atender denuncias).
+
+Sprint 3 (UP-58), para mostrar el ciclo completo sin preparar nada a mano:
+- una conversación de Diego con Ana sobre la Calculadora Casio, con 3 mensajes (la Casio sigue activa,
+  para venderla y calificarla en vivo durante la demo);
+- una venta: la Polera de Ana vendida a Valeria, con una calificación de 4 estrellas y comentario.
 
 Uso:
     python manage.py cargar_demo           # crea lo que falte (se puede correr varias veces)
@@ -20,6 +26,8 @@ from django.utils.text import slugify
 from PIL import Image, ImageDraw, ImageFont
 
 from anuncios.models import Anuncio, Categoria, FotoAnuncio
+from calificaciones.models import Calificacion
+from chat.models import Conversacion, Mensaje
 
 Usuario = get_user_model()
 P = Anuncio.PuntoEntrega
@@ -77,6 +85,29 @@ ANUNCIOS_EN_REVISION = [
     ("demo3@upb.edu", "Libros", "Química General – Chang, 12.ª ed.", "160", E.USADO, P.BIBLIOTECA,
      "", "Con algunas páginas subrayadas. Sin hojas sueltas.", 1),
 ]
+
+# UP-58: conversación de Diego (comprador) con Ana (vendedora) sobre un anuncio que sigue activo.
+CONVERSACION = {
+    "anuncio": "Calculadora Casio fx-991LA CW",
+    "vendedor": "demo1@upb.edu",
+    "comprador": "demo2@upb.edu",
+    # (autor, texto, minutos atrás, leído)
+    "mensajes": [
+        ("demo2@upb.edu", "Hola Ana, ¿la calculadora sigue disponible? ¿Viene con la tapa?", 95, True),
+        ("demo1@upb.edu", "Hola Diego, sí, sigue disponible y viene con la tapa y el manual.", 80, True),
+        ("demo2@upb.edu", "¡Genial! ¿Nos vemos mañana a las 12:30 en la biblioteca?", 70, False),
+    ],
+}
+
+# UP-58: venta ya cerrada y calificada.
+VENTA = {
+    "anuncio": "Polera oficial UPB talla M",
+    "vendedor": "demo1@upb.edu",
+    "comprador": "demo3@upb.edu",
+    "dias_atras": 2,
+    "estrellas": 4,
+    "comentario": "Ana fue muy amable y puntual. La polera estaba tal como en las fotos.",
+}
 
 MODERADOR = {"email": "moderador@upb.edu", "first_name": "Moderador", "last_name": "UPBuy"}
 
@@ -138,9 +169,13 @@ class Command(BaseCommand):
             foto.imagen.delete(save=False)  # borra el archivo, no solo la fila
             n_fotos += 1
         n_anuncios = Anuncio.objects.filter(vendedor__email__in=correos).count()
-        Usuario.objects.filter(email__in=correos).delete()  # CASCADE: anuncios y fotos
+        n_conversaciones = Conversacion.objects.filter(vendedor__email__in=correos).count()
+        n_calificaciones = Calificacion.objects.filter(vendedor__email__in=correos).count()
+        # CASCADE: anuncios, fotos, conversaciones con sus mensajes y calificaciones.
+        Usuario.objects.filter(email__in=correos).delete()
         self.stdout.write(self.style.SUCCESS(
-            f"Datos de demo eliminados: {n_anuncios} anuncios, {n_fotos} fotos."
+            f"Datos de demo eliminados: {n_anuncios} anuncios, {n_fotos} fotos, "
+            f"{n_conversaciones} conversaciones y {n_calificaciones} calificaciones."
         ))
 
     @transaction.atomic
@@ -204,7 +239,52 @@ class Command(BaseCommand):
                                      _imagen(titulo, color, orden + 1), save=False)
                     foto.save()
 
+        self.cargar_conversacion(usuarios, ahora)
+        self.cargar_venta(usuarios, ahora)
+
         self.stdout.write(self.style.SUCCESS(
             f"Demo lista: {len(usuarios)} usuarios y el moderador {MODERADOR['email']} (clave {CLAVE_DEMO}), "
-            f"{creados} anuncios nuevos, {len(lista) - creados} ya existían."
+            f"{creados} anuncios nuevos, {len(lista) - creados} ya existían, "
+            f"1 conversación con {len(CONVERSACION['mensajes'])} mensajes y 1 venta calificada."
         ))
+
+    def cargar_conversacion(self, usuarios, ahora):
+        """UP-58 · Diego le escribe a Ana por la Casio. El anuncio no se toca: sigue activo."""
+        vendedor = usuarios[CONVERSACION["vendedor"]]
+        anuncio = Anuncio.objects.get(vendedor=vendedor, titulo=CONVERSACION["anuncio"])
+        conversacion, _ = Conversacion.objects.get_or_create(
+            anuncio=anuncio,
+            comprador=usuarios[CONVERSACION["comprador"]],
+            defaults={"vendedor": vendedor},
+        )
+        if conversacion.mensajes.exists():
+            return  # ya se cargó antes: no se duplican los mensajes
+        for autor, texto, minutos, leido in CONVERSACION["mensajes"]:
+            mensaje = Mensaje.objects.create(
+                conversacion=conversacion, autor=usuarios[autor], texto=texto, leido=leido,
+            )
+            # enviado_en es auto_now_add: se ajusta después para que la charla tenga horas realistas.
+            Mensaje.objects.filter(pk=mensaje.pk).update(enviado_en=ahora - timedelta(minutes=minutos))
+        ultimo = ahora - timedelta(minutes=CONVERSACION["mensajes"][-1][2])
+        Conversacion.objects.filter(pk=conversacion.pk).update(actualizado_en=ultimo)
+
+    def cargar_venta(self, usuarios, ahora):
+        """UP-58 · La Polera de Ana, vendida a Valeria y calificada con 4 estrellas."""
+        vendedor = usuarios[VENTA["vendedor"]]
+        comprador = usuarios[VENTA["comprador"]]
+        anuncio = Anuncio.objects.get(vendedor=vendedor, titulo=VENTA["anuncio"])
+        vendido_en = anuncio.vendido_en or ahora - timedelta(days=VENTA["dias_atras"])
+        Anuncio.objects.filter(pk=anuncio.pk).update(
+            estado=Anuncio.Estado.VENDIDO, comprador=comprador, vendido_en=vendido_en,
+        )
+        calificacion, creada = Calificacion.objects.get_or_create(
+            anuncio=anuncio,
+            defaults={
+                "comprador": comprador,
+                "vendedor": vendedor,
+                "estrellas": VENTA["estrellas"],
+                "comentario": VENTA["comentario"],
+            },
+        )
+        if creada:
+            Calificacion.objects.filter(pk=calificacion.pk).update(creado_en=vendido_en + timedelta(hours=3))
