@@ -210,3 +210,66 @@
   iniciar();
   document.documentElement.classList.add("upb-fondo-js");
 })();
+
+/* Parallax del hero del catalogo (UP-50, fase 2). Guia: docs/frontend/GUIA-DISENO.md.
+   Cada capa decorativa (.upb-hero [data-upb-parallax]) se desplaza con translate3d segun su
+   factor (0,1 a 0,3) mientras se hace scroll. Solo desde 992 px y sin "reducir movimiento":
+   en el celular, o si cambia la preferencia, las capas vuelven a su lugar y quedan quietas. */
+(function () {
+  "use strict";
+
+  var hero = document.querySelector(".upb-hero");
+  if (!hero || !window.matchMedia) {
+    return;
+  }
+  var capas = Array.prototype.slice.call(hero.querySelectorAll("[data-upb-parallax]"));
+  if (!capas.length) {
+    return;
+  }
+
+  var activo = window.matchMedia("(min-width: 992px) and (prefers-reduced-motion: no-preference)");
+  var pendiente = false;
+  var escuchando = false;
+
+  function aplicar() {
+    pendiente = false;
+    var caja = hero.getBoundingClientRect();
+    // Fuera de la pantalla no hace falta mover nada.
+    if (caja.bottom < 0 || caja.top > window.innerHeight) {
+      return;
+    }
+    var desplazado = -caja.top; // 0 con el hero arriba del todo; crece al bajar
+    for (var i = 0; i < capas.length; i++) {
+      var factor = parseFloat(capas[i].getAttribute("data-upb-parallax")) || 0;
+      capas[i].style.transform = "translate3d(0," + (desplazado * factor).toFixed(1) + "px,0)";
+    }
+  }
+
+  function alHacerScroll() {
+    if (!pendiente) {
+      pendiente = true;
+      window.requestAnimationFrame(aplicar);
+    }
+  }
+
+  function actualizar() {
+    if (activo.matches && !escuchando) {
+      window.addEventListener("scroll", alHacerScroll, { passive: true });
+      escuchando = true;
+      aplicar();
+    } else if (!activo.matches && escuchando) {
+      window.removeEventListener("scroll", alHacerScroll);
+      escuchando = false;
+      for (var i = 0; i < capas.length; i++) {
+        capas[i].style.transform = ""; // quietas en su lugar
+      }
+    }
+  }
+
+  if (activo.addEventListener) {
+    activo.addEventListener("change", actualizar);
+  } else if (activo.addListener) {
+    activo.addListener(actualizar); // Safari viejo
+  }
+  actualizar();
+})();

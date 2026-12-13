@@ -1,14 +1,13 @@
+{# UP-50 · Tarjeta de vidrio: foto con esquinas redondeadas y precio en arena (tema.css). #}
 {% with foto=anuncio.fotos.all.0 %}
-<article class="card h-100 shadow-sm">
+<article class="card h-100 shadow-sm upb-tarjeta">
   {% if foto %}
-    <img src="{{ foto.imagen.url }}" alt="{{ anuncio.titulo }}" class="card-img-top"
-         style="height: 180px; object-fit: cover;" loading="lazy">
+    <img src="{{ foto.imagen.url }}" alt="{{ anuncio.titulo }}" class="upb-tarjeta-foto" loading="lazy">
   {% else %}
-    <div class="card-img-top bg-secondary-subtle text-body-secondary d-flex align-items-center justify-content-center"
-         style="height: 180px;">Sin foto</div>
+    <div class="upb-tarjeta-foto bg-secondary-subtle text-body-secondary d-flex align-items-center justify-content-center">Sin foto</div>
   {% endif %}
   <div class="card-body">
-    <p class="fw-bold fs-5 mb-1">Bs {{ anuncio.precio|floatformat:2 }}</p>
+    <p class="fw-bold fs-5 mb-1 upb-precio">Bs {{ anuncio.precio|floatformat:2 }}</p>
     <h2 class="h6 card-title mb-2"
         style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
       <a href="{% url 'catalogo:detalle' anuncio.pk %}" class="stretched-link text-reset text-decoration-none">{{ anuncio.titulo }}</a>
