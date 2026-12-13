@@ -545,3 +545,89 @@ class AdjuntosChatTests(TestCase):
         self.assertEqual(completo.status_code, 200)
         self.assertEqual(completo["Accept-Ranges"], "bytes")
         b"".join(completo.streaming_content)
+
+
+# ---- UP-54 · HU-34 Previsualizar la foto o el video antes de enviarlo ----
+@override_settings(MEDIA_ROOT=MEDIA_CHAT_PRUEBA)
+class VistaPreviaAdjuntoTests(TestCase):
+    """La vista previa vive en el navegador (JavaScript). Aquí se revisa que la página
+    traiga todo lo necesario y que el servidor siga validando igual."""
+
+    @classmethod
+    def setUpTestData(cls):
+        Usuario = get_user_model()
+        cls.vendedor = Usuario.objects.create_user(email="v54@upb.edu", password="clave-segura-123")
+        cls.comprador = Usuario.objects.create_user(email="c54@upb.edu", password="clave-segura-123")
+        anuncio = Anuncio.objects.create(
+            vendedor=cls.vendedor, categoria=Categoria.objects.get(nombre="Libros"), titulo="Guía de química",
+            estado_producto=Anuncio.EstadoProducto.USADO, precio=Decimal("60.00"),
+            punto_entrega=Anuncio.PuntoEntrega.BIBLIOTECA, estado=Anuncio.Estado.ACTIVO,
+        )
+        cls.conversacion = Conversacion.objects.create(anuncio=anuncio, comprador=cls.comprador, vendedor=cls.vendedor)
+
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        shutil.rmtree(MEDIA_CHAT_PRUEBA, ignore_errors=True)
+
+    def setUp(self):
+        self.url = reverse("chat:conversacion", args=[self.conversacion.pk])
+        self.client.force_login(self.comprador)
+        self.html = self.client.get(self.url).content.decode()
+
+    # Criterio 1
+    def test_la_vista_previa_esta_sobre_la_caja_de_texto_y_empieza_oculta(self):
+        self.assertIn('id="chat-vista-previa" class="chat-vista-previa d-none', self.html)
+        self.assertLess(self.html.index('id="chat-vista-previa"'), self.html.index("<textarea"))
+        self.assertIn('id="chat-adjunto-nombre"', self.html)
+
+    def test_arma_miniatura_para_fotos_y_reproductor_para_videos(self):
+        self.assertIn('document.createElement("img")', self.html)
+        self.assertIn('"chat-previa-foto"', self.html)
+        self.assertIn('document.createElement("video")', self.html)
+        self.assertIn('"chat-previa-video"', self.html)
+
+    # Criterio 2
+    def test_boton_quitar_no_envia_el_formulario(self):
+        self.assertIn('<button type="button" id="chat-quitar-adjunto"', self.html)
+        self.assertIn(">Quitar</button>", self.html)
+
+    # Criterio 3
+    def test_al_enviar_se_limpia_la_vista_previa(self):
+        self.assertIn("agregar(datos.mensaje); texto.value = \"\"; limpiarAdjunto();", self.html)
+        self.assertIn('vistaPrevia.classList.add("d-none")', self.html)
+
+    # Criterio 4
+    def test_la_vista_previa_se_arma_en_el_navegador_sin_subir_nada(self):
+        self.assertIn("URL.createObjectURL(archivo)", self.html)
+        self.assertIn("URL.revokeObjectURL", self.html)
+        # Elegir un archivo no crea ningún mensaje: solo el POST de Enviar lo hace.
+        self.assertFalse(Mensaje.objects.exists())
+
+    def test_el_servidor_sigue_validando_el_archivo(self):
+        respuesta = self.client.post(
+            self.url,
+            {"texto": "", "archivo": SimpleUploadedFile("tarea.pdf", b"%PDF-1.4", content_type="application/pdf")},
+            headers={"x-requested-with": "fetch"},
+        )
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertEqual(respuesta.json()["error"], "Solo se aceptan fotos JPG o PNG y videos MP4.")
+
+        respuesta = self.client.post(self.url, {"texto": "", "archivo": foto()}, headers={"x-requested-with": "fetch"})
+        self.assertEqual(respuesta.status_code, 201)
+
+    # Criterio 5
+    def test_la_vista_previa_no_se_sale_en_360_px(self):
+        self.assertIn(".chat-previa-foto { display: block; max-width: 100%;", self.html)
+        self.assertIn(".chat-previa-video { display: block; max-width: 100%;", self.html)
+        self.assertIn('class="small text-body-secondary text-truncate flex-grow-1"', self.html)
+
+    def test_la_pagina_conoce_el_ultimo_mensaje_para_no_repetirlos(self):
+        # Arreglo de UP-37: con data-ultimo="0" el chat volvía a agregar los mensajes viejos cada 3 segundos.
+        Mensaje.objects.create(conversacion=self.conversacion, autor=self.vendedor, texto="Hola")
+        ultimo = Mensaje.objects.create(conversacion=self.conversacion, autor=self.vendedor, texto="¿Te interesa?")
+        html = self.client.get(self.url).content.decode()
+        self.assertIn(f'data-ultimo="{ultimo.id}"', html)
+
+    def test_sin_mensajes_el_ultimo_es_cero(self):
+        self.assertIn('data-ultimo="0"', self.html)

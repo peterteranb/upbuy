@@ -33,7 +33,7 @@
   <div id="mensajes" class="border rounded p-3 mb-3 bg-body-tertiary d-flex flex-column gap-2"
        style="height: 55vh; overflow-y: auto;"
        data-url="{% url 'chat:mensajes' conversacion.pk %}"
-       data-ultimo="{{ mensajes_chat.last.id|default:0|unlocalize }}">
+       data-ultimo="{% with ultimo_mensaje=mensajes_chat|last %}{{ ultimo_mensaje.id|default:0|unlocalize }}{% endwith %}">
     {% for m in mensajes_chat %}
       <div class="chat-msg {% if m.autor_id == user.pk %}chat-mio{% endif %}" data-id="{{ m.id }}">
         {% if m.tipo_adjunto == "foto" %}
@@ -57,6 +57,14 @@
 
   <form id="form-chat" method="post" enctype="multipart/form-data" novalidate>
     {% csrf_token %}
+    {# UP-54: vista previa del archivo elegido. Se arma en el navegador; no se sube hasta Enviar. #}
+    <div id="chat-vista-previa" class="chat-vista-previa d-none mb-2" aria-live="polite">
+      <div id="chat-vista-previa-medio"></div>
+      <div class="d-flex align-items-center gap-2 mt-2">
+        <span id="chat-adjunto-nombre" class="small text-body-secondary text-truncate flex-grow-1"></span>
+        <button type="button" id="chat-quitar-adjunto" class="btn btn-sm btn-outline-danger flex-shrink-0">Quitar</button>
+      </div>
+    </div>
     <div class="d-flex gap-2 align-items-end">
       {# UP-37: botón para adjuntar una foto o un video. El input real está oculto. #}
       <label for="{{ form.archivo.id_for_label }}" class="btn btn-outline-secondary flex-shrink-0"
@@ -65,7 +73,6 @@
       <div class="flex-grow-1" style="min-width: 0;">{{ form.texto }}</div>
       <button type="submit" class="btn btn-primary flex-shrink-0">Enviar</button>
     </div>
-    <div id="chat-adjunto-nombre" class="small text-body-secondary mt-1 text-truncate"></div>
     <div id="chat-error" class="invalid-feedback d-block">{% for errores in form.errors.values %}{% if forloop.first %}{{ errores|first }}{% endif %}{% endfor %}</div>
     <div class="form-text">Fotos JPG o PNG de hasta 5 MB y videos MP4 de hasta 20 MB.</div>
   </form>
@@ -86,6 +93,12 @@
   .chat-foto { max-width: 220px; max-height: 220px; width: auto; height: auto;
                border-radius: .75rem; object-fit: cover; border: 1px solid var(--bs-border-color); }
   .chat-video { max-width: 100%; width: 260px; border-radius: .75rem; background: #000; }
+  /* UP-54: vista previa del archivo antes de enviarlo. */
+  .chat-vista-previa { padding: .5rem; border: 1px dashed var(--bs-border-color); border-radius: .75rem;
+                       background: var(--bs-tertiary-bg); }
+  .chat-previa-foto { display: block; max-width: 100%; max-height: 160px; border-radius: .5rem; object-fit: contain; }
+  .chat-previa-video { display: block; max-width: 100%; width: 260px; max-height: 200px;
+                       border-radius: .5rem; background: #000; }
 </style>
 {% endblock %}
 
@@ -97,6 +110,10 @@
   const texto = form.querySelector("textarea");
   const adjunto = form.querySelector("input[type=file]");
   const nombreAdjunto = document.getElementById("chat-adjunto-nombre");
+  const vistaPrevia = document.getElementById("chat-vista-previa");
+  const medioPrevia = document.getElementById("chat-vista-previa-medio");
+  const quitar = document.getElementById("chat-quitar-adjunto");
+  let urlPrevia = null;
   const error = document.getElementById("chat-error");
   const MAXIMOS = { foto: 5 * 1024 * 1024, video: 20 * 1024 * 1024 };
   let ultimo = parseInt(caja.dataset.ultimo, 10) || 0;
@@ -193,14 +210,41 @@
     }
     return true;
   }
-  function limpiarAdjunto() { adjunto.value = ""; nombreAdjunto.textContent = ""; }
+  // UP-54: la vista previa usa una URL local del navegador (blob:), así que nada se sube
+  // hasta presionar Enviar. Al quitar o enviar, se borra y se libera esa URL.
+  function limpiarAdjunto() {
+    adjunto.value = "";
+    nombreAdjunto.textContent = "";
+    medioPrevia.replaceChildren();
+    vistaPrevia.classList.add("d-none");
+    if (urlPrevia) { URL.revokeObjectURL(urlPrevia); urlPrevia = null; }
+  }
+  function mostrarVistaPrevia(archivo) {
+    if (urlPrevia) URL.revokeObjectURL(urlPrevia);
+    urlPrevia = URL.createObjectURL(archivo);
+    let medio;
+    if (tipoDe(archivo) === "foto") {
+      medio = document.createElement("img");
+      medio.alt = "Vista previa de la foto";
+      medio.className = "chat-previa-foto";
+    } else {
+      medio = document.createElement("video");
+      medio.controls = true; medio.muted = true; medio.preload = "metadata";
+      medio.className = "chat-previa-video";
+    }
+    medio.src = urlPrevia;
+    medioPrevia.replaceChildren(medio);
+    nombreAdjunto.textContent = archivo.name;
+    vistaPrevia.classList.remove("d-none");
+  }
   adjunto.addEventListener("change", function () {
     error.textContent = "";
     const archivo = adjunto.files[0];
-    if (!archivo) { nombreAdjunto.textContent = ""; return; }
+    if (!archivo) { limpiarAdjunto(); return; }
     if (!revisarAdjunto(archivo)) { limpiarAdjunto(); return; }
-    nombreAdjunto.textContent = "Adjunto: " + archivo.name;
+    mostrarVistaPrevia(archivo);
   });
+  quitar.addEventListener("click", function () { limpiarAdjunto(); texto.focus(); });
 
   // Enter envía; Shift+Enter hace salto de línea.
   texto.addEventListener("keydown", function (ev) {
