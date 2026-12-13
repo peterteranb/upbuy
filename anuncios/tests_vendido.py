@@ -187,3 +187,36 @@ class MarcarVendidoTests(TestCase):
         respuesta = self.client.get(self.url(anuncio))
         self.assertContains(respuesta, 'class="form-select"')
         self.assertContains(respuesta, 'class="d-grid d-sm-flex gap-2"')
+
+
+    # --- UP-52: la lista de compradores muestra el nombre, nunca el correo ---
+
+    def crear_compradores_con_nombre(self, anuncio):
+        Usuario = get_user_model()
+        diego = Usuario.objects.create_user(
+            email="diego@example.com", password="clave-segura-123", first_name="Diego", last_name="Rojas"
+        )
+        sin_nombre = Usuario.objects.create_user(email="sinnombre@example.com", password="clave-segura-123")
+        self.escribir(anuncio, diego)
+        self.escribir(anuncio, sin_nombre)
+
+    def test_lista_de_compradores_muestra_nombre_y_apellido(self):
+        anuncio = self.crear_anuncio()
+        self.crear_compradores_con_nombre(anuncio)
+
+        respuesta = self.client.get(self.url(anuncio))
+
+        self.assertContains(respuesta, "Diego Rojas")
+        self.assertContains(respuesta, "Usuario UPB")
+
+    def test_ningun_correo_aparece_en_la_pantalla(self):
+        self.dueno.first_name = "Ana"
+        self.dueno.last_name = "Quiroga"
+        self.dueno.save()
+        anuncio = self.crear_anuncio()
+        self.crear_compradores_con_nombre(anuncio)
+
+        respuesta = self.client.get(self.url(anuncio))
+
+        for correo in ("diego@example.com", "sinnombre@example.com", "dueno@example.com"):
+            self.assertNotContains(respuesta, correo)

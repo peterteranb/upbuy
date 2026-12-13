@@ -84,8 +84,12 @@ class AnuncioForm(forms.ModelForm):
         return fotos
 
 
+class CompradorChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, usuario):
+        return usuario.get_full_name() or "Usuario UPB"
+
 class VendidoForm(forms.Form):
-    comprador = forms.ModelChoiceField(
+    comprador = CompradorChoiceField(
         queryset=get_user_model().objects.none(),
         required=False,
         empty_label="Sin comprador",
@@ -96,5 +100,5 @@ class VendidoForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.fields["comprador"].queryset = get_user_model().objects.filter(
             conversaciones_como_comprador__anuncio=anuncio
-        ).order_by("email")
+        ).order_by("first_name", "last_name")
         self.fields["comprador"].widget.attrs["class"] = "form-select"
