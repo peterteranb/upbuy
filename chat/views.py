@@ -111,6 +111,10 @@ def conversacion(request, pk):
         if es_fetch:
             return JsonResponse({"error": form.primer_error()}, status=400)
 
+    # UP-57: se toma el primer no leido ANTES de marcarlos como leidos.
+    no_leidos = conversacion.mensajes.filter(leido=False).exclude(autor=request.user)
+    primer_no_leido = no_leidos.order_by("id").values_list("id", flat=True).first()
+    cantidad_no_leidos = no_leidos.count()
     _marcar_leidos(conversacion, request.user)
     mensajes_chat = list(conversacion.mensajes.select_related("autor"))
     for mensaje in mensajes_chat:
@@ -120,6 +124,8 @@ def conversacion(request, pk):
         "anuncio": conversacion.anuncio,
         "otro": conversacion.otro_participante(request.user),
         "mensajes_chat": mensajes_chat,
+        "primer_no_leido": primer_no_leido,
+        "cantidad_no_leidos": cantidad_no_leidos,
         "form": form,
     })
 
