@@ -1,0 +1,2 @@
+# UP-59 · Los scripts de bash corren en Linux (Render): siempre con fin de linea LF.
+*.sh text eol=lf

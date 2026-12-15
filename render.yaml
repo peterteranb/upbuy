@@ -1,0 +1,44 @@
+# UP-59 · Blueprint de Render: crea la base PostgreSQL y el servicio web de UPBuy.
+# Cómo usarlo: README, sección «Publicar en Render».
+databases:
+  - name: upbuy-db
+    plan: free
+    databaseName: upbuy
+    user: upbuy
+
+services:
+  - type: web
+    name: upbuy
+    runtime: python
+    plan: free
+    buildCommand: bash build.sh
+    startCommand: gunicorn config.wsgi:application
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.0
+      - key: PRODUCCION
+        value: "True"
+      - key: DEBUG
+        value: "False"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: upbuy-db
+          property: connectionString
+      - key: DB_CONN_MAX_AGE
+        value: "60"
+      # Fotos de anuncios y perfiles (los archivos del chat siguen protegidos).
+      - key: SERVIR_MEDIA
+        value: "True"
+      # gunicorn lee esta variable: 3 procesos (el criterio pide de 2 a 4).
+      - key: WEB_CONCURRENCY
+        value: "3"
+      # 1 = build.sh vuelve a cargar los datos de demo en cada despliegue.
+      - key: CARGAR_DEMO
+        value: "1"
+      # ALLOWED_HOSTS y CSRF_TRUSTED_ORIGINS toman solos la dirección de Render
+      # (RENDER_EXTERNAL_HOSTNAME). Si se usa otro dominio, agregarlo en esas dos variables.
+      # Correo real (opcional): agregar a mano en Render EMAIL_BACKEND, EMAIL_HOST,
+      # EMAIL_HOST_USER, EMAIL_HOST_PASSWORD y DEFAULT_FROM_EMAIL, como en .env.example.
+      # Sin ellas, los correos de verificación solo salen en los logs de Render.

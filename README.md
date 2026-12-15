@@ -88,3 +88,57 @@ Detalle completo en la sección 4 del [plan del sprint](docs/sprint-1/PLAN-SPRIN
 | `catalogo/` | lista de anuncios y detalle |
 | `templates/` | `base.html`, parciales y plantillas por app |
 | `static/` | CSS e imágenes propias |
+
+## Publicar en Render
+
+UPBuy está preparado para publicarse en [Render](https://render.com) con el archivo `render.yaml`
+(UP-59). En la PC nada cambia: todo lo del servidor se activa solo con la variable `PRODUCCION=True`.
+
+| Archivo | Para qué sirve |
+|---|---|
+| `render.yaml` | Crea la base PostgreSQL `upbuy-db` y el servicio web `upbuy`, los dos en el plan gratis |
+| `build.sh` | Lo corre Render en cada despliegue: instala dependencias, `collectstatic`, `migrate` y los datos de demo |
+| `requirements.txt` | Suma `gunicorn` (servidor web) y `whitenoise` (archivos estáticos) |
+
+### Cómo publicar
+
+1. Fusiona en `main` lo que quieras mostrar.
+2. En Render: **New → Blueprint**, conecta el repositorio de GitHub y elige la rama `main`.
+3. Render lee `render.yaml`, crea la base y el servicio y hace el primer despliegue (unos minutos).
+4. Crea el administrador desde **Shell** del servicio en Render: `python manage.py createsuperuser`.
+5. Abre la dirección `https://<nombre>.onrender.com` y entra con las cuentas de demo (clave `Demo12345`).
+
+Cada push a `main` vuelve a desplegar solo.
+
+### Variables de entorno
+
+| Variable | Valor en Render | En la PC (`.env`) |
+|---|---|---|
+| `PRODUCCION` | `True`: WhiteNoise, HTTPS obligatorio y cookies seguras | no se pone (`False`) |
+| `DEBUG` | `False` | `True` |
+| `SECRET_KEY` | la genera Render | la tuya |
+| `DATABASE_URL` | la de `upbuy-db`, la pone Render | opcional (sin ella, SQLite) |
+| `ALLOWED_HOSTS` | no hace falta: se suma solo `RENDER_EXTERNAL_HOSTNAME` | `127.0.0.1,localhost` |
+| `CSRF_TRUSTED_ORIGINS` | no hace falta: se suma solo `https://<dirección de Render>` | no se pone |
+| `SERVIR_MEDIA` | `True`: sirve las fotos de anuncios y perfiles, **nunca** los archivos del chat | no se pone (con `DEBUG=True` ya se sirven) |
+| `DB_CONN_MAX_AGE` | `60` (segundos que se reusa la conexión) | no se pone (`0`) |
+| `WEB_CONCURRENCY` | `3` procesos de gunicorn | — |
+| `CARGAR_DEMO` | `1`: borra y vuelve a crear los datos de demo en cada despliegue | — |
+| `EMAIL_*` | opcionales, para enviar correos reales (ver `.env.example`) | opcionales |
+
+Para usar otro dominio, agrégalo en `ALLOWED_HOSTS` y en `CSRF_TRUSTED_ORIGINS` (con `https://`).
+
+### Limitaciones del plan gratis
+
+- **El servicio se duerme** tras unos 15 minutos sin visitas; la primera visita después tarda cerca
+  de un minuto en despertarlo. Antes de presentar, ábrelo unos minutos antes.
+- **Las fotos subidas pueden borrarse:** el disco del servidor no es permanente y se borra al volver
+  a publicar y al despertar. Las fotos de demo se crean en `build.sh` y se recrean en cada despliegue;
+  las que suba alguien (anuncios, perfiles o chat) pueden desaparecer. Para la presentación, usa los
+  anuncios de demo.
+- `CARGAR_DEMO=1` borra y recrea los datos de demo en cada despliegue: lo que se haga con las cuentas
+  de demo se pierde. Para conservarlo, cambia la variable a `0`.
+- La base PostgreSQL gratis de Render vence a los 30 días.
+- Sin las variables `EMAIL_*`, el correo de verificación solo aparece en los logs de Render:
+  en la presentación conviene usar las cuentas de demo.
+- `gunicorn` no funciona en Windows: en la PC se sigue usando `python manage.py runserver`.
