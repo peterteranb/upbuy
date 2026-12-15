@@ -1,8 +1,11 @@
 from django.contrib import messages
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 from django.contrib.auth.decorators import login_required
+from django.core.files.base import ContentFile
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
+import os
 
 from .forms import AnuncioForm, VendidoForm
 from .models import Anuncio, FotoAnuncio
@@ -153,3 +156,36 @@ def marcar_vendido(request, pk):
         "form": form,
         "hay_compradores": form.fields["comprador"].queryset.exists(),
     })
+
+
+
+
+# ---- UP-55 · HU-35 Volver a publicar un anuncio vendido ----
+@login_required
+@require_POST
+def volver_a_publicar(request, pk):
+    original = get_object_or_404(
+        Anuncio, pk=pk, vendedor=request.user, estado=Anuncio.Estado.VENDIDO
+    )
+    if not request.user.es_estudiante_verificado:
+        return render(request, "usuarios/verificacion_requerida.html", status=403)
+
+    with transaction.atomic():
+        copia = Anuncio.objects.create(
+            vendedor=request.user,
+            categoria=original.categoria,
+            titulo=original.titulo,
+            descripcion=original.descripcion,
+            estado_producto=original.estado_producto,
+            precio=original.precio,
+            punto_entrega=original.punto_entrega,
+            horario_entrega=original.horario_entrega,
+            estado=Anuncio.Estado.EN_REVISION,
+        )
+        for foto in original.fotos.all():
+            with foto.imagen.open("rb") as archivo:
+                nueva = FotoAnuncio(anuncio=copia, orden=foto.orden)
+                nueva.imagen.save(os.path.basename(foto.imagen.name), ContentFile(archivo.read()))
+
+    messages.success(request, f"Publicamos una copia de «{original.titulo}». Está en revisión.")
+    return redirect("anuncios:mis_anuncios")
