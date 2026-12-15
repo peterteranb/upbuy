@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block title %}Verifica que eres estudiante · UPBuy{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-center">
+  <div class="card shadow-sm w-100 text-center" style="max-width: 420px;">
+    <div class="card-body p-4">
+      <h1 class="h4 mb-3">Verifica que eres estudiante para poder vender.</h1>
+      {% if user.verificacion == "pendiente" %}
+        <p>Tu verificación está pendiente. Podrás publicar cuando el moderador la apruebe.</p>
+      {% elif user.verificacion == "rechazada" %}
+        <p>Tu verificación fue rechazada. Revisa el motivo en Mi perfil y vuelve a enviarla.</p>
+      {% else %}
+        <p>Ingresa tu código UPB y una foto de tu carnet o credencial en Mi perfil.</p>
+      {% endif %}
+      <a href="{% url 'usuarios:perfil' %}#verificacion" class="btn btn-primary w-100">Ir a Mi perfil</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

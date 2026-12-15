@@ -95,6 +95,7 @@ class PublicarAnuncioViewTests(TestCase):
         cls.verificado = Usuario.objects.create_user(
             email="verificado@example.com", password="clave-segura-123",
             email_verificado=True,
+            verificacion="aprobada",  # UP-53: solo estudiantes verificados publican
         )
         cls.sin_verificar = Usuario.objects.create_user(
             email="sinverificar@example.com", password="clave-segura-123",

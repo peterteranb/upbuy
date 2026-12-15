@@ -13,6 +13,9 @@ def publicar(request):
     if not request.user.email_verificado:
         messages.warning(request, "Verifica tu correo para poder publicar.")
         return redirect("catalogo:lista")
+    # UP-53: solo los estudiantes verificados pueden vender.
+    if not request.user.es_estudiante_verificado:
+        return render(request, "usuarios/verificacion_requerida.html", status=403)
 
     if request.method == "POST":
         form = AnuncioForm(request.POST, request.FILES)

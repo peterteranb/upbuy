@@ -22,4 +22,9 @@ urlpatterns = [
     # Django 5 solo acepta POST en LogoutView.
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("perfil/", views.perfil, name="perfil"),
+    # UP-53 · Verificación de estudiante
+    path("perfil/verificacion/", views.enviar_verificacion, name="enviar_verificacion"),
+    path("carnet/<int:pk>/", views.carnet, name="carnet"),
+    path("verificaciones/", views.verificaciones, name="verificaciones"),
+    path("verificaciones/<int:pk>/", views.revisar_verificacion, name="revisar_verificacion"),
 ]

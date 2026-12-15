@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}Verificaciones de estudiantes · UPBuy{% endblock %}
+
+{% block content %}
+<a href="{% url 'moderacion:cola' %}" class="d-inline-block mb-3 text-decoration-none">← Moderación de anuncios</a>
+<h1 class="h3 mb-1">Verificaciones de estudiantes</h1>
+<p class="text-body-secondary mb-3">
+  Solicitudes pendientes, de la más antigua a la más nueva{% if pendientes %} · {{ pendientes|length }} pendiente{{ pendientes|length|pluralize }}{% endif %}.
+</p>
+
+{% if pendientes %}
+  <div class="list-group">
+    {% for usuario in pendientes %}
+      <a href="{% url 'usuarios:revisar_verificacion' usuario.pk %}"
+         class="list-group-item list-group-item-action d-flex gap-3 align-items-center py-3">
+        <img src="{% url 'usuarios:carnet' usuario.pk %}" alt="Carnet de {{ usuario.get_full_name|default:usuario.email }}"
+             class="rounded flex-shrink-0" style="width: 72px; height: 72px; object-fit: cover;" loading="lazy">
+        <div class="flex-grow-1 text-truncate">
+          <p class="fw-semibold mb-0 text-truncate">{{ usuario.get_full_name|default:"Usuario UPB" }}</p>
+          <p class="mb-0">Código {{ usuario.codigo_upb }}</p>
+          <p class="small text-body-secondary mb-0 text-truncate">
+            {{ usuario.email }} · {{ usuario.verificacion_enviada_en|date:"d/m/Y H:i" }}
+          </p>
+        </div>
+      </a>
+    {% endfor %}
+  </div>
+{% else %}
+  <p class="text-body-secondary py-4 text-center">No hay verificaciones pendientes</p>
+{% endif %}
+{% endblock %}

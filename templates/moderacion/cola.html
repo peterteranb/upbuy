@@ -3,7 +3,11 @@
 {% block title %}Moderación · UPBuy{% endblock %}
 
 {% block content %}
-<h1 class="h3 mb-1">Moderación</h1>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+  <h1 class="h3 mb-0">Moderación</h1>
+  {# UP-53: verificaciones de estudiantes (app usuarios). #}
+  <a href="{% url 'usuarios:verificaciones' %}" class="btn btn-outline-primary btn-sm">Verificaciones de estudiantes</a>
+</div>
 <p class="text-body-secondary mb-3">
   Anuncios en revisión, del más antiguo al más nuevo
   {% if anuncios %}· {{ anuncios|length }} pendiente{{ anuncios|length|pluralize }}{% endif %}.

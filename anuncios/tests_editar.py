@@ -18,7 +18,8 @@ class EditarEliminarTests(TestCase):
     def setUpTestData(cls):
         Usuario = get_user_model()
         cls.dueno = Usuario.objects.create_user(
-            email="dueno@example.com", password="clave-segura-123", email_verificado=True
+            email="dueno@example.com", password="clave-segura-123", email_verificado=True,
+            verificacion="aprobada",  # UP-53: solo estudiantes verificados publican
         )
         cls.otro = Usuario.objects.create_user(
             email="otro@example.com", password="clave-segura-123", email_verificado=True

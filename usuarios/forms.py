@@ -3,6 +3,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.password_validation import validate_password
+from django.utils import timezone
 
 Usuario = get_user_model()
 
@@ -165,3 +166,87 @@ class PerfilForm(BootstrapMixin, forms.ModelForm):
         if commit and self._foto_anterior and usuario.foto.name != self._foto_anterior:
             usuario.foto.storage.delete(self._foto_anterior)
         return usuario
+
+
+# ---- UP-53 · HU-33 Verificar que quien vende es estudiante ----
+TAMANO_MAXIMO_CARNET = 5 * 1024 * 1024  # 5 MB
+
+
+class VerificacionForm(BootstrapMixin, forms.ModelForm):
+    """El estudiante envía su código UPB y una foto de su carnet o credencial."""
+
+    codigo_upb = forms.CharField(
+        label="Código UPB",
+        max_length=10,
+        error_messages={"required": "Ingresa tu código UPB."},
+        widget=forms.TextInput(attrs={"inputmode": "numeric", "autocomplete": "off", "placeholder": "Ej.: 72815"}),
+    )
+    carnet = forms.ImageField(
+        label="Foto de tu carnet o credencial",
+        help_text="JPG o PNG, de 5 MB como máximo. Solo la ve el moderador.",
+        error_messages={
+            "required": "Sube una foto de tu carnet o credencial.",
+            "invalid_image": "El archivo debe ser una imagen (JPG o PNG).",
+        },
+        widget=forms.FileInput(attrs={"accept": "image/jpeg,image/png"}),
+    )
+
+    class Meta:
+        model = Usuario
+        fields = ["codigo_upb", "carnet"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._aplicar_bootstrap()
+        self._carnet_anterior = self.instance.carnet.name if self.instance.carnet else ""
+
+    def clean_codigo_upb(self):
+        codigo = self.cleaned_data["codigo_upb"].strip()
+        if not codigo.isdigit() or not 4 <= len(codigo) <= 10:
+            raise forms.ValidationError("El código solo puede tener números (de 4 a 10 dígitos).")
+        if Usuario.objects.filter(codigo_upb=codigo).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("Este código ya está registrado en otra cuenta.")
+        return codigo
+
+    def clean_carnet(self):
+        carnet = self.cleaned_data.get("carnet")
+        if "carnet" in self.files:
+            if carnet.size > TAMANO_MAXIMO_CARNET:
+                raise forms.ValidationError("La foto del carnet pesa más de 5 MB. Elige una más liviana.")
+            if getattr(carnet, "image", None) is not None and carnet.image.format not in ("JPEG", "PNG"):
+                raise forms.ValidationError("El archivo debe ser una imagen (JPG o PNG).")
+        return carnet
+
+    def save(self, commit=True):
+        usuario = super().save(commit=False)
+        usuario.verificacion = Usuario.Verificacion.PENDIENTE
+        usuario.verificacion_motivo = ""
+        usuario.verificacion_enviada_en = timezone.now()
+        usuario.verificacion_revisada_por = None
+        usuario.verificacion_revisada_en = None
+        if commit:
+            usuario.save()
+            if self._carnet_anterior and usuario.carnet.name != self._carnet_anterior:
+                usuario.carnet.storage.delete(self._carnet_anterior)
+        return usuario
+
+
+class RevisionVerificacionForm(forms.Form):
+    """El moderador aprueba o rechaza. Para rechazar, el motivo es obligatorio."""
+
+    decision = forms.ChoiceField(choices=[("aprobar", "Aprobar"), ("rechazar", "Rechazar")])
+    motivo = forms.CharField(
+        label="Motivo",
+        required=False,
+        max_length=500,
+        widget=forms.Textarea(attrs={
+            "rows": 3, "class": "form-control",
+            "placeholder": "Ej.: la foto está borrosa o el código no coincide con el carnet.",
+        }),
+    )
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("decision") == "rechazar" and not cleaned.get("motivo", "").strip():
+            self.add_error("motivo", "Escribe el motivo del rechazo.")
+        return cleaned

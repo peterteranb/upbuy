@@ -324,3 +324,221 @@ class TarjetaVendedorTests(TestCase):
         respuesta = self.client.get(self.url)
         self.assertContains(respuesta, self.vendedor.foto.url)
         self.assertNotContains(respuesta, ">L</span>")
+
+
+# ---- UP-53 · HU-33 Verificar que quien vende es estudiante ----
+@override_settings(MEDIA_ROOT=MEDIA_DE_PRUEBA)
+class VerificacionEstudianteTests(TestCase):
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        shutil.rmtree(MEDIA_DE_PRUEBA, ignore_errors=True)
+
+    def setUp(self):
+        self.estudiante = Usuario.objects.create_user(
+            email="est@upb.edu", password="clave-segura-123", first_name="Eva", last_name="Rojas",
+            email_verificado=True,
+        )
+        self.otro = Usuario.objects.create_user(email="otro@upb.edu", password="clave-segura-123", email_verificado=True)
+        self.moderador = Usuario.objects.create_user(email="mod@upb.edu", password="clave-segura-123", is_staff=True)
+        self.url_enviar = reverse("usuarios:enviar_verificacion")
+
+    def enviar(self, usuario=None, codigo="72815", carnet=None):
+        self.client.force_login(usuario or self.estudiante)
+        return self.client.post(self.url_enviar, {"codigo_upb": codigo, "carnet": carnet or imagen_png("carnet.png")})
+
+    def dejar_pendiente(self):
+        self.enviar()
+        self.estudiante.refresh_from_db()
+
+    # Criterio 1
+    def test_enviar_codigo_y_carnet_deja_la_cuenta_pendiente(self):
+        respuesta = self.enviar()
+        self.assertRedirects(respuesta, reverse("usuarios:perfil"))
+        self.estudiante.refresh_from_db()
+        self.assertEqual(self.estudiante.verificacion, Usuario.Verificacion.PENDIENTE)
+        self.assertEqual(self.estudiante.codigo_upb, "72815")
+        self.assertTrue(self.estudiante.carnet.name.startswith("verificaciones/"))
+        self.assertIsNotNone(self.estudiante.verificacion_enviada_en)
+        self.assertContains(self.client.get(reverse("usuarios:perfil")), "Verificación pendiente")
+
+    def test_perfil_sin_verificar_muestra_el_formulario(self):
+        self.client.force_login(self.estudiante)
+        respuesta = self.client.get(reverse("usuarios:perfil"))
+        self.assertContains(respuesta, "Verificación de estudiante")
+        self.assertContains(respuesta, 'name="codigo_upb"')
+        self.assertContains(respuesta, 'name="carnet"')
+
+    def test_el_nombre_del_carnet_no_se_puede_adivinar(self):
+        self.dejar_pendiente()
+        self.assertNotIn("carnet", self.estudiante.carnet.name.split("/")[-1])
+
+    # Criterio 2
+    def test_la_cola_muestra_codigo_y_foto_solo_al_moderador(self):
+        self.dejar_pendiente()
+        url = reverse("usuarios:verificaciones")
+        self.client.force_login(self.otro)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_login(self.moderador)
+        respuesta = self.client.get(url)
+        self.assertContains(respuesta, "72815")
+        self.assertContains(respuesta, reverse("usuarios:carnet", args=[self.estudiante.pk]))
+        self.assertContains(respuesta, reverse("usuarios:revisar_verificacion", args=[self.estudiante.pk]))
+
+    def test_aprobar(self):
+        self.dejar_pendiente()
+        self.client.force_login(self.moderador)
+        url = reverse("usuarios:revisar_verificacion", args=[self.estudiante.pk])
+        respuesta = self.client.post(url, {"decision": "aprobar", "motivo": ""})
+        self.assertRedirects(respuesta, reverse("usuarios:verificaciones"))
+        self.estudiante.refresh_from_db()
+        self.assertTrue(self.estudiante.es_estudiante_verificado)
+        self.assertEqual(self.estudiante.verificacion_revisada_por, self.moderador)
+        self.assertIsNotNone(self.estudiante.verificacion_revisada_en)
+
+    def test_rechazar_exige_motivo(self):
+        self.dejar_pendiente()
+        self.client.force_login(self.moderador)
+        url = reverse("usuarios:revisar_verificacion", args=[self.estudiante.pk])
+        respuesta = self.client.post(url, {"decision": "rechazar", "motivo": "  "})
+        self.assertContains(respuesta, "Escribe el motivo del rechazo.")
+        self.estudiante.refresh_from_db()
+        self.assertEqual(self.estudiante.verificacion, Usuario.Verificacion.PENDIENTE)
+
+    def test_rechazar_con_motivo_y_el_estudiante_lo_ve_y_puede_reenviar(self):
+        self.dejar_pendiente()
+        self.client.force_login(self.moderador)
+        url = reverse("usuarios:revisar_verificacion", args=[self.estudiante.pk])
+        self.client.post(url, {"decision": "rechazar", "motivo": "La foto está borrosa."})
+        self.estudiante.refresh_from_db()
+        self.assertEqual(self.estudiante.verificacion, Usuario.Verificacion.RECHAZADA)
+
+        self.client.force_login(self.estudiante)
+        perfil = self.client.get(reverse("usuarios:perfil"))
+        self.assertContains(perfil, "La foto está borrosa.")
+        self.assertContains(perfil, 'name="codigo_upb"')
+
+        anterior = self.estudiante.carnet.name
+        self.enviar(carnet=imagen_png("nuevo.png"))
+        self.estudiante.refresh_from_db()
+        self.assertEqual(self.estudiante.verificacion, Usuario.Verificacion.PENDIENTE)
+        self.assertEqual(self.estudiante.verificacion_motivo, "")
+        self.assertFalse(self.estudiante.carnet.storage.exists(anterior))
+
+    def test_una_verificacion_ya_revisada_da_404(self):
+        self.dejar_pendiente()
+        self.client.force_login(self.moderador)
+        url = reverse("usuarios:revisar_verificacion", args=[self.estudiante.pk])
+        self.client.post(url, {"decision": "aprobar"})
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_aprobado_no_puede_cambiar_su_codigo(self):
+        self.dejar_pendiente()
+        Usuario.objects.filter(pk=self.estudiante.pk).update(verificacion=Usuario.Verificacion.APROBADA)
+        self.enviar(codigo="99999")
+        self.estudiante.refresh_from_db()
+        self.assertEqual(self.estudiante.codigo_upb, "72815")
+        self.assertTrue(self.estudiante.es_estudiante_verificado)
+
+    # Criterio 3
+    def test_sin_verificacion_publicar_pide_verificarse_y_enlaza_a_mi_perfil(self):
+        self.client.force_login(self.estudiante)
+        respuesta = self.client.get(reverse("anuncios:publicar"))
+        self.assertContains(respuesta, "Verifica que eres estudiante para poder vender.", status_code=403)
+        self.assertContains(respuesta, reverse("usuarios:perfil"), status_code=403)
+
+    def test_con_verificacion_pendiente_tampoco_puede_publicar(self):
+        self.dejar_pendiente()
+        respuesta = self.client.get(reverse("anuncios:publicar"))
+        self.assertEqual(respuesta.status_code, 403)
+
+    def test_verificado_puede_publicar(self):
+        Usuario.objects.filter(pk=self.estudiante.pk).update(verificacion=Usuario.Verificacion.APROBADA)
+        self.client.force_login(self.estudiante)
+        respuesta = self.client.get(reverse("anuncios:publicar"))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertNotContains(respuesta, "Verifica que eres estudiante")
+
+    # Criterio 4
+    def test_un_codigo_solo_puede_estar_en_una_cuenta(self):
+        self.enviar()
+        respuesta = self.enviar(usuario=self.otro, codigo="72815")
+        self.assertContains(respuesta, "Este código ya está registrado en otra cuenta.")
+        self.otro.refresh_from_db()
+        self.assertIsNone(self.otro.codigo_upb)
+        self.assertEqual(self.otro.verificacion, Usuario.Verificacion.SIN_ENVIAR)
+
+    def test_cuentas_sin_codigo_no_chocan(self):
+        # Varias cuentas sin código (NULL) no violan la regla de código único.
+        self.assertEqual(Usuario.objects.filter(codigo_upb__isnull=True).count(), 3)
+
+    # Criterio 5
+    def test_la_foto_del_carnet_solo_la_ven_el_dueno_y_el_moderador(self):
+        self.dejar_pendiente()
+        url = reverse("usuarios:carnet", args=[self.estudiante.pk])
+        for usuario in (self.estudiante, self.moderador):
+            with self.subTest(usuario=usuario.email):
+                self.client.force_login(usuario)
+                respuesta = self.client.get(url)
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertTrue(b"".join(respuesta.streaming_content).startswith(b"\x89PNG"))
+        self.client.force_login(self.otro)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.logout()
+        self.assertRedirects(self.client.get(url), f"{reverse('usuarios:login')}?next={url}")
+
+    def test_la_foto_del_carnet_nunca_se_muestra_con_su_direccion_de_media(self):
+        self.dejar_pendiente()
+        self.client.force_login(self.moderador)
+        for url in (reverse("usuarios:verificaciones"),
+                    reverse("usuarios:revisar_verificacion", args=[self.estudiante.pk])):
+            with self.subTest(url=url):
+                self.assertNotContains(self.client.get(url), self.estudiante.carnet.name)
+        self.client.force_login(self.estudiante)
+        self.assertNotContains(self.client.get(reverse("usuarios:perfil")), self.estudiante.carnet.name)
+
+    # Criterio 6
+    def test_codigo_con_letras_o_vacio_da_error_en_el_campo(self):
+        casos = {"72A15": "El código solo puede tener números (de 4 a 10 dígitos).",
+                 "": "Ingresa tu código UPB.",
+                 "12": "El código solo puede tener números (de 4 a 10 dígitos)."}
+        for codigo, mensaje in casos.items():
+            with self.subTest(codigo=codigo):
+                respuesta = self.enviar(codigo=codigo)
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertTrue(respuesta.context["verificacion_form"].has_error("codigo_upb"))
+                self.assertContains(respuesta, mensaje)
+        self.estudiante.refresh_from_db()
+        self.assertEqual(self.estudiante.verificacion, Usuario.Verificacion.SIN_ENVIAR)
+
+    def test_archivo_que_no_es_imagen_se_rechaza(self):
+        texto = SimpleUploadedFile("carnet.pdf", b"%PDF-1.4", content_type="application/pdf")
+        respuesta = self.enviar(carnet=texto)
+        self.assertContains(respuesta, "El archivo debe ser una imagen (JPG o PNG).")
+        self.estudiante.refresh_from_db()
+        self.assertFalse(self.estudiante.carnet)
+
+    def test_foto_de_mas_de_5_mb_se_rechaza(self):
+        buffer = BytesIO()
+        Image.frombytes("RGB", (1500, 1500), os.urandom(1500 * 1500 * 3)).save(buffer, format="PNG")
+        pesada = SimpleUploadedFile("carnet.png", buffer.getvalue(), content_type="image/png")
+        self.assertGreater(pesada.size, 5 * 1024 * 1024)
+        respuesta = self.enviar(carnet=pesada)
+        self.assertContains(respuesta, "La foto del carnet pesa más de 5 MB. Elige una más liviana.")
+        self.estudiante.refresh_from_db()
+        self.assertFalse(self.estudiante.carnet)
+
+    def test_sin_foto_pide_subirla(self):
+        self.client.force_login(self.estudiante)
+        respuesta = self.client.post(self.url_enviar, {"codigo_upb": "72815"})
+        self.assertContains(respuesta, "Sube una foto de tu carnet o credencial.")
+
+    # Criterio 7
+    def test_pantallas_preparadas_para_360_px(self):
+        self.dejar_pendiente()
+        self.client.force_login(self.moderador)
+        revisar = self.client.get(reverse("usuarios:revisar_verificacion", args=[self.estudiante.pk]))
+        self.assertContains(revisar, "img-fluid")
+        self.assertContains(revisar, "flex-column flex-sm-row")
+        cola = self.client.get(reverse("usuarios:verificaciones"))
+        self.assertContains(cola, "text-truncate")
