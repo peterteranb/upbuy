@@ -138,6 +138,19 @@
 
             {% include "anuncios/_boton_vendido.html" with anuncio=anuncio %}
 
+            {% if anuncio.estado == "vendido" %}
+
+                <form method="post"
+                      action="{% url 'anuncios:volver_a_publicar' anuncio.pk %}">
+                    {% csrf_token %}
+                    <button type="submit"
+                            class="btn btn-outline-primary btn-sm">
+                        Volver a publicar
+                    </button>
+                </form>
+
+            {% endif %}
+
             {% if anuncio.estado != "vendido" %}
 
                 <a href="{% url 'anuncios:editar' anuncio.pk %}"
