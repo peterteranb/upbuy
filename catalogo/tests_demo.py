@@ -122,3 +122,14 @@ class CargarDemoTests(TestCase):
         self.assertFalse(Conversacion.objects.exists())
         self.assertFalse(Mensaje.objects.exists())
         self.assertFalse(Calificacion.objects.exists())
+
+    def test_usuarios_demo_son_estudiantes_verificados_y_pueden_publicar(self):
+        """UP-58 · Los usuarios demo quedan verificados (UP-53) y abren Publicar sin el aviso."""
+        self.cargar()
+        demos = Usuario.objects.filter(email__startswith="demo")
+        self.assertTrue(all(u.es_estudiante_verificado for u in demos))
+        self.assertEqual(len({u.codigo_upb for u in demos}), 3)
+        self.client.login(username="demo1@upb.edu", password="Demo12345")
+        respuesta = self.client.get(reverse("anuncios:publicar"))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertNotContains(respuesta, "Verifica que eres estudiante", status_code=200)

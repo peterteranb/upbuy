@@ -37,11 +37,11 @@ CLAVE_DEMO = "Demo12345"
 
 USUARIOS = [
     {"email": "demo1@upb.edu", "first_name": "Ana", "last_name": "Quiroga",
-     "carrera": "Ingeniería de Sistemas"},
+     "carrera": "Ingeniería de Sistemas", "codigo_upb": "100001"},
     {"email": "demo2@upb.edu", "first_name": "Diego", "last_name": "Rojas",
-     "carrera": "Administración de Empresas"},
+     "carrera": "Administración de Empresas", "codigo_upb": "100002"},
     {"email": "demo3@upb.edu", "first_name": "Valeria", "last_name": "Mendoza",
-     "carrera": "Ingeniería Industrial"},
+     "carrera": "Ingeniería Industrial", "codigo_upb": "100003"},
 ]
 
 # (vendedor, categoría, título, precio Bs, estado_producto, punto_entrega, horario, descripción, n.º fotos)
@@ -189,7 +189,9 @@ class Command(BaseCommand):
         for datos in USUARIOS:
             usuario, _ = Usuario.objects.update_or_create(
                 email=datos["email"],
-                defaults={**datos, "email_verificado": True, "is_active": True},
+                # UP-58: estudiantes verificados (UP-53), para que puedan publicar en la demo.
+                defaults={**datos, "email_verificado": True, "is_active": True,
+                          "verificacion": Usuario.Verificacion.APROBADA},
             )
             if not usuario.check_password(CLAVE_DEMO):
                 usuario.set_password(CLAVE_DEMO)
