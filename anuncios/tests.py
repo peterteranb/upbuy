@@ -354,3 +354,13 @@ class MisAnunciosTests(TestCase):
             list(respuesta.context["anuncios"]),
             [reciente, antiguo]
         )
+
+    def test_etiqueta_activo_usa_la_clase_del_tema(self):
+        """UP-50 · La etiqueta «Activo» usa upb-etiqueta-activo (celeste) en vez de text-bg-success."""
+        self.crear_anuncio("Mi mouse", Anuncio.Estado.ACTIVO)
+        self.client.force_login(self.vendedor)
+
+        respuesta = self.client.get(self.url)
+
+        self.assertContains(respuesta, 'class="badge upb-etiqueta-activo"')
+        self.assertNotContains(respuesta, "text-bg-success")
