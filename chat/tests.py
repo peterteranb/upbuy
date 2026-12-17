@@ -667,3 +667,76 @@ class ChatSaltosDeLineaTests(TestCase):
         respuesta = self.abrir()
         self.assertContains(respuesta, "Primera línea\nSegunda línea")
         self.assertContains(respuesta, "white-space: pre-wrap")
+
+
+class AvisoNoLeidosTests(TestCase):
+    """UP-57 · HU-37: linea «N mensajes no leidos» sobre el primero que no lei."""
+
+    @classmethod
+    def setUpTestData(cls):
+        Usuario = get_user_model()
+        cls.vendedor = Usuario.objects.create_user(email="ana57@upb.edu", password="clave-segura-123", first_name="Ana")
+        cls.comprador = Usuario.objects.create_user(email="diego57@upb.edu", password="clave-segura-123", first_name="Diego")
+        anuncio = Anuncio.objects.create(
+            vendedor=cls.vendedor,
+            categoria=Categoria.objects.get(nombre="Libros"),
+            titulo="Cálculo de Stewart",
+            estado_producto=Anuncio.EstadoProducto.USADO,
+            precio=Decimal("150.00"),
+            punto_entrega=Anuncio.PuntoEntrega.BIBLIOTECA,
+            estado=Anuncio.Estado.ACTIVO,
+        )
+        cls.conversacion = Conversacion.objects.create(anuncio=anuncio, comprador=cls.comprador, vendedor=cls.vendedor)
+
+    def mensaje(self, autor, texto, leido=False):
+        return Mensaje.objects.create(conversacion=self.conversacion, autor=autor, texto=texto, leido=leido)
+
+    def abrir(self, usuario=None):
+        self.client.force_login(usuario or self.comprador)
+        return self.client.get(reverse("chat:conversacion", args=[self.conversacion.pk]))
+
+    def test_la_linea_va_sobre_el_primer_no_leido_con_su_cantidad(self):
+        self.mensaje(self.comprador, "¿Sigue disponible?", leido=True)
+        self.mensaje(self.vendedor, "Hola", leido=True)
+        primero = self.mensaje(self.vendedor, "Sí, sigue")
+        self.mensaje(self.vendedor, "Te lo dejo en 140")
+        html = self.abrir().content.decode()
+        self.assertIn("2 mensajes no leídos", html)
+        self.assertLess(html.index('id="chat-no-leidos"'), html.index(f'data-id="{primero.id}"'))
+        self.assertGreater(html.index('id="chat-no-leidos"'), html.index("Hola</div>"))
+
+    def test_un_solo_mensaje_en_singular(self):
+        self.mensaje(self.vendedor, "Hola")
+        self.assertContains(self.abrir(), "1 mensaje no leído<")
+
+    def test_el_chat_se_abre_en_la_linea_y_si_no_hay_al_final(self):
+        self.mensaje(self.vendedor, "Hola")
+        respuesta = self.abrir()
+        self.assertContains(respuesta, "lineaNoLeidos.getBoundingClientRect().top")
+        self.assertContains(respuesta, "else { bajar(); }")
+
+    def test_sin_no_leidos_no_hay_linea(self):
+        self.mensaje(self.vendedor, "Hola", leido=True)
+        self.assertNotContains(self.abrir(), 'id="chat-no-leidos"')
+
+    def test_mis_propios_mensajes_no_cuentan(self):
+        self.mensaje(self.comprador, "¿Sigue disponible?")
+        self.assertNotContains(self.abrir(), 'id="chat-no-leidos"')
+
+    def test_al_volver_a_entrar_la_linea_ya_no_aparece(self):
+        self.mensaje(self.vendedor, "Hola")
+        self.assertContains(self.abrir(), 'id="chat-no-leidos"')
+        self.assertNotContains(self.abrir(), 'id="chat-no-leidos"')
+
+    def test_los_mensajes_nuevos_no_mueven_la_linea(self):
+        self.mensaje(self.vendedor, "Hola")
+        respuesta = self.abrir()
+        # La linea solo se arma en el servidor; el JS que agrega mensajes nuevos no la toca.
+        script = respuesta.content.decode().split("function agregar", 1)[1].split("async function consultar", 1)[0]
+        self.assertNotIn("chat-no-leidos", script)
+
+    def test_la_linea_no_se_sale_en_360_px(self):
+        self.mensaje(self.vendedor, "Hola")
+        respuesta = self.abrir()
+        self.assertContains(respuesta, ".chat-no-leidos span { white-space: nowrap; }")
+        self.assertContains(respuesta, "flex: 1;")
