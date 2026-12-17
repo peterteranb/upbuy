@@ -515,8 +515,7 @@ summary:focus-visible,
    partials/_navbar.html y las de registro y perfil). */
 
 /* Etiqueta de estado "Activo": celeste con texto noche (8,9:1), como dice la guia.
-   Clase propia: se pone en anuncios/mis_anuncios.html cuando se fusione UP-55
-   (cambiar text-bg-success por upb-etiqueta-activo en la etiqueta de "Activo"). */
+   Clase propia: ya se usa en la etiqueta "Activo" de anuncios/mis_anuncios.html. */
 .badge.upb-etiqueta-activo,
 .upb-etiqueta-activo {
   color: var(--upb-noche) !important;
